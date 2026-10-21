@@ -54,21 +54,66 @@ export function stepStatuses(i: StepInputs): Record<StepId, StepStatus> {
   return { model, decompose: run, simulation: run, export: run };
 }
 
-/** Grund, warum ein Schritt (noch) nicht betreten werden kann; null = frei. */
-export function stepBlockedReason(step: StepId, i: StepInputs): string | null {
+/** Sperre eines Schritts: kurzer Grund für die Kopfzeile, ganzer Satz für Tooltip und Seitenleiste. */
+export interface StepBlock {
+  short: string;
+  full: string;
+}
+
+const BLOCK_MODEL: StepBlock = { short: 'erst Modell', full: 'Erst ein Modell wählen.' };
+const BLOCK_WALL: StepBlock = { short: 'erst Wand', full: 'Erst eine Wand wählen.' };
+const BLOCK_RUN: StepBlock = { short: 'erst zerlegen', full: 'Erst zerlegen & prüfen.' };
+
+/** Warum ein Schritt (noch) nicht betreten werden kann; null = frei. */
+export function stepBlock(step: StepId, i: StepInputs): StepBlock | null {
   switch (step) {
     case 'model':
       return null;
     case 'decompose':
       // Ein direkt geöffneter Lauf zeigt seine Teile auch ohne Modell; nur neu rechnen braucht eine Wand.
       if (i.runBasis?.direct) return null;
-      if (!i.projectId) return 'Erst ein Modell wählen.';
-      if (!i.wallId) return 'Erst eine Wand wählen.';
+      if (!i.projectId) return BLOCK_MODEL;
+      if (!i.wallId) return BLOCK_WALL;
       return null;
     case 'simulation':
     case 'export':
-      return i.runBasis ? null : 'Erst zerlegen & prüfen.';
+      return i.runBasis ? null : BLOCK_RUN;
   }
+}
+
+/** Grund, warum ein Schritt (noch) nicht betreten werden kann; null = frei. */
+export function stepBlockedReason(step: StepId, i: StepInputs): string | null {
+  return stepBlock(step, i)?.full ?? null;
+}
+
+/** Statuszeile eines Schritts in der Kopfzeile: sichtbarer Kurztext, ganzer Satz als Tooltip, Tonlage für die Farbe. */
+export interface StepLine {
+  text: string;
+  title: string;
+  tone: 'ok' | 'stale' | 'missing' | 'busy';
+}
+
+const MISSING: Record<StepId, string> = {
+  model: 'Beispiel öffnen oder IFC hochladen, dann eine Wand wählen.',
+  decompose: 'Noch nicht zerlegt und geprüft.',
+  simulation: 'Erst zerlegen & prüfen.',
+  export: 'Erst zerlegen & prüfen.',
+};
+
+/**
+ * Kopfzeilen-Text je Schritt. `progress` (0…1) ist gesetzt, solange eine Rechnung läuft; sie gehört zu
+ * „Zerlegen & prüfen“ und überdeckt dort den Stand.
+ */
+export function stepLine(step: StepId, status: StepStatus, block: StepBlock | null, progress: number | null = null): StepLine {
+  if (step === 'decompose' && progress !== null) {
+    return { text: `rechnet · ${Math.round(progress * 100)} %`, title: 'Zerlegen & prüfen läuft im Hintergrund.', tone: 'busy' };
+  }
+  if (status === 'aktuell') return { text: 'aktuell', title: 'Aktuell: passt zu Wand, Muster und Einstellungen.', tone: 'ok' };
+  if (status === 'veraltet') {
+    return { text: 'veraltet', title: 'Veraltet: Wand, Muster oder Einstellungen wurden nach der letzten Rechnung geändert.', tone: 'stale' };
+  }
+  if (block) return { text: `fehlt: ${block.short}`, title: block.full, tone: 'missing' };
+  return { text: 'fehlt', title: MISSING[step], tone: 'missing' };
 }
 
 export function nextStep(step: StepId): StepId | null {

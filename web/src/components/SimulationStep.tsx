@@ -1,10 +1,13 @@
-import { Badge, Button, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { Badge, Button, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useMemo } from 'react';
 import { PlayerPanel } from '../player/PlayerPanel';
 import { groupOf, groupParts } from '../state/partGroups';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { ErrorNote, StaleBanner } from './common';
+import { simulationSummary } from '../state/stepSummary';
 import { GroupMembers } from './GroupMembers';
+import { ArrowRightIcon } from './icons';
+import { StepLayout } from './StepLayout';
 
 export function SimulationStep() {
   const run = useAppStore((s) => s.run);
@@ -18,11 +21,17 @@ export function SimulationStep() {
   const stale = status.simulation === 'veraltet';
   const parts = run?.summary.parts;
   const groups = useMemo(() => groupParts(parts ?? []), [parts]);
-  const rep = groupOf(groups, partId)?.rep.part_id ?? null;
+  const group = groupOf(groups, partId);
+  const rep = group?.rep.part_id ?? null;
+  const summary = simulationSummary(rep, group?.members.length ?? 1, rep ? (run?.trajectory[rep] ?? null) : null);
+  const footer = (
+    <Button size="md" fullWidth onClick={() => setStep('export')} rightSection={<ArrowRightIcon />} data-testid="to-export">
+      Weiter zum Export
+    </Button>
+  );
 
   return (
-    <Stack gap="md" data-testid="step-simulation-panel">
-      <Title order={3}>Simulation</Title>
+    <StepLayout testid="step-simulation-panel" title="Simulation" status={summary} footer={footer}>
       <StaleBanner show={stale} />
       {runError ? <ErrorNote message={runError} detail={runErrorDetail} testid="run-error" /> : null}
       {direct ? (
@@ -65,9 +74,6 @@ export function SimulationStep() {
         {partId !== null && rep !== null && rep !== partId ? ` (gleiche Geometrie wie ${rep})` : ''}
       </Text>
       <PlayerPanel />
-      <Button onClick={() => setStep('export')} data-testid="to-export">
-        Weiter zum Export
-      </Button>
-    </Stack>
+    </StepLayout>
   );
 }

@@ -2,7 +2,8 @@ import { Alert, Collapse, Text, UnstyledButton } from '@mantine/core';
 import { useState } from 'react';
 import type { StepStatus } from '../state/stepper';
 
-export const STATUS_COLOR: Record<StepStatus, string> = { aktuell: 'green', veraltet: 'yellow', fehlt: 'gray' };
+/** Theme-Farbe je Schritt-Stand (Grün nur für „aktuell“); Schriftkontrast siehe `theme.ts`. */
+export const STATUS_COLOR: Record<StepStatus, string> = { aktuell: 'green', veraltet: 'orange', fehlt: 'gray' };
 
 /** Fehler in Nutzersprache, rohe Meldung ausklappbar. */
 export function ErrorNote({ message, detail, testid }: { message: string; detail?: string | null; testid: string }) {

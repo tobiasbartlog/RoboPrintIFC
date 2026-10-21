@@ -20,8 +20,9 @@ test('Musterersteller: wählen, ziehen, Vorschau ändert sich, speichern', async
   const info = catalog.patterns.find((p) => p.name === 'fugenwand') ?? catalog.patterns[0]!;
 
   await page.goto('/');
-  await expect(page.getByTestId('view-switch')).toBeVisible();
+  await expect(page.getByTestId('view-pattern')).toHaveAttribute('aria-pressed', 'false');
   await page.getByTestId('view-pattern').click();
+  await expect(page.getByTestId('view-pattern')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('pattern-workspace')).toBeVisible();
   await expect(page.getByTestId('pattern-svg')).toBeVisible();
 

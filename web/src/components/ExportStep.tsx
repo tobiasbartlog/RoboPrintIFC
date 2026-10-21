@@ -1,21 +1,12 @@
-import { Alert, Badge, Box, Button, Code, Group, List, Paper, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Box, Button, Code, Group, List, Paper, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
+import { exportSummary } from '../state/stepSummary';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { ErrorNote, StaleBanner } from './common';
+import { ExportAll, type Dialect } from './ExportAll';
 import { PointsExport } from './PointsExport';
-
-type Dialect = 'v2' | 'v3';
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
+import { saveText } from './saveFile';
+import { StepLayout } from './StepLayout';
 
 /** Lädt die DRL-Datei über den ApiPort des Stores (ein Pfad für Anzeige und Download). */
 export function ExportStep() {
@@ -47,14 +38,18 @@ export function ExportStep() {
   }
   async function save(partId: string, d: Dialect) {
     const text = await fetchDrl(partId, d);
-    if (text !== null) download(`${run?.summary.scenario_id ?? 'lauf'}_${partId}.${d}.drl`, text);
+    if (text !== null) saveText(`${run?.summary.scenario_id ?? 'lauf'}_${partId}.${d}.drl`, text);
   }
 
   const headerLines = preview?.text.split('\n').filter((l) => l.startsWith('#')) ?? [];
 
   return (
-    <Stack gap="md" data-testid="step-export-panel">
-      <Title order={3}>Export</Title>
+    <StepLayout
+      testid="step-export-panel"
+      title="Export"
+      status={exportSummary(run?.summary.parts ?? null, stale)}
+      footer={<ExportAll dialect={dialect} />}
+    >
       <StaleBanner show={stale} />
       <Alert color="orange" title="Vor dem ersten Druck" data-testid="export-dry-run-note">
         Trockenlauf mit reduzierter Geschwindigkeit vor dem ersten Druck.
@@ -134,6 +129,6 @@ export function ExportStep() {
           ))}
         </List>
       </Stack>
-    </Stack>
+    </StepLayout>
   );
 }

@@ -1,5 +1,6 @@
 import { ActionIcon, Badge, Group, Loader, Paper, Select, Slider, Stack, Table, Text } from '@mantine/core';
 import { ErrorNote } from '../components/common';
+import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from '../components/icons';
 import { useAppStore } from '../state/storeContext';
 import { duration, sampleAt } from './clock';
 import { CollisionList } from './CollisionList';
@@ -68,19 +69,19 @@ export function PlayerPanel() {
         </Group>
         <Group gap="xs" wrap="nowrap">
           <ActionIcon variant="default" aria-label="Zum Anfang" onClick={() => scrub(0)} data-testid="player-start">
-            ⏮
+            <SkipBackIcon />
           </ActionIcon>
           {playing ? (
             <ActionIcon variant="filled" aria-label="Pause" onClick={pause} data-testid="player-pause">
-              ⏸
+              <PauseIcon />
             </ActionIcon>
           ) : (
             <ActionIcon variant="filled" aria-label="Abspielen" onClick={play} data-testid="player-play">
-              ▶
+              <PlayIcon />
             </ActionIcon>
           )}
           <ActionIcon variant="default" aria-label="Zum Ende" onClick={() => scrub(end)} data-testid="player-end">
-            ⏭
+            <SkipForwardIcon />
           </ActionIcon>
           <Select
             aria-label="Geschwindigkeit"

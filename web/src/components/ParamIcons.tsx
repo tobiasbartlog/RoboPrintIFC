@@ -1,27 +1,8 @@
 import type { ReactNode } from 'react';
 import type { ParamGroupId } from '../state/params';
+import { Svg } from './icons';
 
-/** Schlichte Strich-Icons (24er Raster, `currentColor`), damit keine Icon-Bibliothek nötig ist. */
-function Svg({ size = 18, children }: { size?: number; children: ReactNode }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      style={{ flexShrink: 0, display: 'block' }}
-    >
-      {children}
-    </svg>
-  );
-}
-
+/** Icons der Parametergruppen (Strich-Icons aus `icons.tsx`). */
 const GROUP_PATHS: Record<ParamGroupId, ReactNode> = {
   // Schichten übereinander
   layer: (
@@ -88,22 +69,4 @@ const GROUP_PATHS: Record<ParamGroupId, ReactNode> = {
 
 export function GroupIcon({ id }: { id: ParamGroupId }) {
   return <Svg>{GROUP_PATHS[id]}</Svg>;
-}
-
-export function ResetIcon() {
-  return (
-    <Svg size={14}>
-      <path d="M4 12a8 8 0 1 0 2.5 -5.8" />
-      <path d="M4 4v4h4" />
-    </Svg>
-  );
-}
-
-export function SearchIcon() {
-  return (
-    <Svg size={14}>
-      <circle cx="10.5" cy="10.5" r="6.5" />
-      <path d="M20 20l-4.8 -4.8" />
-    </Svg>
-  );
 }

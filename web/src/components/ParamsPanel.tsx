@@ -31,7 +31,8 @@ import {
   type ParamValues,
 } from '../state/params';
 import { useAppStore } from '../state/storeContext';
-import { GroupIcon, ResetIcon, SearchIcon } from './ParamIcons';
+import { ResetIcon, SearchIcon } from './icons';
+import { GroupIcon } from './ParamIcons';
 import { SpotPicker } from './SpotPicker';
 
 /**

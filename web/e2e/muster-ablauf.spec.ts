@@ -152,7 +152,7 @@ test('Musterwahl im Ablauf: Sinus-Infill wählen, rechnen, Kennzahlen, Schichtvo
   expect(errors).toEqual([]);
 });
 
-test('Für Lauf verwenden: Muster aus dem Musterersteller landet in „Zerlegen & prüfen“', async ({ page }) => {
+test('Für Lauf übernehmen: Muster aus dem Musterersteller landet in „Zerlegen & prüfen“', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?view=muster');
   await expect(page.getByTestId('pattern-svg')).toBeVisible();
@@ -164,7 +164,7 @@ test('Für Lauf verwenden: Muster aus dem Musterersteller landet in „Zerlegen 
   await expect(page.getByTestId('pattern-use-hint')).toContainText('Modell und eine Wand');
   await page.screenshot({ path: shot('muster-fuer-lauf') });
   await page.getByTestId('pattern-use-for-run').click();
-  await expect(page.getByTestId('view-flow')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('view-pattern')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('example-S1_modul_referenz')).toBeVisible();
   await page.getByTestId('example-S1_modul_referenz').click();
   await expect(page.getByTestId('wall-list')).toBeVisible({ timeout: 60_000 });

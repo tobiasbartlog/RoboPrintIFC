@@ -14,7 +14,7 @@ import {
   type Spot,
 } from '../state/spot';
 import { useAppStore } from '../state/storeContext';
-import { ResetIcon } from './ParamIcons';
+import { ResetIcon } from './icons';
 
 /**
  * Druckplatz als Draufsicht auf den Doosantisch: Roboter oben, vorn unten, +x nach rechts. Ziehen, Klicken oder

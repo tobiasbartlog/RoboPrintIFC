@@ -41,6 +41,9 @@ test('Druckplatz: Ziehen, Pfeiltasten, Zurücksetzen', async ({ page }) => {
   const desc = page.getByTestId('spot-desc');
   await expect(desc).toContainText('50 mm vor der Tischmitte, mittig · 535 mm vor der Roboterachse · Standard, empfohlen');
   const field = page.getByTestId('spot-field');
+  // Erst messen, wenn die Gruppe ganz aufgeklappt ist: Während der Animation ist das Panel ein eigener
+  // Scrollkasten (overflow: hidden, feste Höhe), danach springt das Feld um den dort gescrollten Betrag.
+  await expect(field.locator('xpath=ancestor::*[contains(@class, "mantine-Accordion-panel")]')).not.toHaveAttribute('style', /height/);
   await field.scrollIntoViewIfNeeded();
   const box = (await field.boundingBox())!;
   // viewBox 1680 × 1330 mm, links oben (−840, 665): Modulmitte (0, −50) um 150 mm nach rechts und 110 mm nach vorn

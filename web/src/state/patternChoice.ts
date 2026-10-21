@@ -70,7 +70,7 @@ function isBase(catalog: PatternCatalog | null, name: string): boolean {
 }
 
 /**
- * Übernahme aus dem Musterersteller („Für Lauf verwenden“): gewähltes Muster oder Preset, dazu die
+ * Übernahme aus dem Musterersteller („Für Lauf übernehmen“): gewähltes Muster oder Preset, dazu die
  * geänderten Regler als `pattern_params`. Das Basismuster „Schalen“ ist kein Muster. Die
  * Schichtfolge wandert in ihr eigenes Feld; Strangbreite, Schichthöhe, Abtastabstand und Verbinder
  * gelten aus den Druckeinstellungen.

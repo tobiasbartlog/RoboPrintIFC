@@ -2,6 +2,7 @@ import { Accordion, ActionIcon, Box, Button, Group, NumberInput, SegmentedContro
 import { useMemo, useState } from 'react';
 import type { PatternParamSpec } from '../contracts';
 import { ErrorNote, Reason } from '../components/common';
+import { ResetIcon } from '../components/icons';
 import { usePatternStore, usePatternStoreApi } from '../state/patternContext';
 import { CHOICE_LABEL, effectiveValue, inRange, num, outlineOfBox, patternInfo, WALL_CONTACT_PARAM, type PatternValue } from '../state/patterns';
 import { choiceFromBuilder } from '../state/patternChoice';
@@ -43,7 +44,7 @@ function ParamControl({ spec }: { spec: PatternParamSpec }) {
         data-testid={`${id}-reset`}
         style={{ visibility: changed ? 'visible' : 'hidden' }}
       >
-        ↺
+        <ResetIcon />
       </ActionIcon>
     </Tooltip>
   );
@@ -331,7 +332,7 @@ function UseForRun() {
         }}
         data-testid="pattern-use-for-run"
       >
-        Für Lauf verwenden
+        Für Lauf übernehmen
       </Button>
       <Reason text={!ready ? 'Erst der Musterkatalog: ohne ihn lässt sich kein Muster übernehmen.' : null} testid="pattern-use-reason" />
       <Text size="xs" c="dimmed" data-testid="pattern-use-hint">

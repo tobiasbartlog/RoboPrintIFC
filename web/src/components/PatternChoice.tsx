@@ -136,11 +136,11 @@ export function PatternChoice() {
 
         <Text size="xs" c="dimmed" data-testid="pattern-choice-summary">
           {choiceSummary(choice, catalog)}
-          {nParams ? ' (aus dem Musterersteller)' : ''}
+          {nParams ? ' (aus der Musterwerkstatt)' : ''}
         </Text>
         <Group gap="xs">
           <Button variant="subtle" size="compact-xs" onClick={() => setView('pattern')} data-testid="pattern-choice-open-builder">
-            Im Musterersteller gestalten
+            In der Musterwerkstatt gestalten
           </Button>
         </Group>
         {isDefaultPattern(choice) ? null : (

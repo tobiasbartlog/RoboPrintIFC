@@ -987,3 +987,57 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
 - Geprüft: simulierter Altserver (`-m roboprint serve`) → ersetzt, neuer Katalog mit `fill_params` und
   `wall_contact`, `/api/patterns/solve` → 422; fremder `http.server` auf 8765 → Abbruch, Prozess unberührt (der
   erste Entwurf traf ihn, weil der Repo-Pfad `RoboPrintIFC` auf `roboprint` passte; Muster jetzt `roboprint serve`).
+
+### 2026-10-21 15:25 Viewer-UX: Kopfzeile, Schrittlayout, Kontrast, Icons (Paket 1a)
+- Auftrag: freigegebenes UX-Redesign („ja erarbeite das“), Paket 1a von mehreren. Vorlage sind die Artboards Main,
+  Modell, Einrichten (Kopf/Fuß), Musterwerkstatt (Kopfzeile).
+- **Eine Navigation:** Die vier Schritte stehen jetzt in der Kopfzeile (`components/StepNav.tsx`, ersetzt
+  `StepperBar.tsx`): Haken oder Nummer im Kreis, Name, Statuszeile „aktuell“ (grüne Schrift), „veraltet“
+  (orange), „fehlt: erst zerlegen“ (grau, ganzer Satz im Tooltip), während eines Jobs „rechnet · 48 %“ mit
+  Spinner. Gesperrte Schritte sind `aria-disabled` statt `disabled`, damit sie per Tastatur erreichbar bleiben und
+  der Grund lesbar ist; aktiver Schritt `aria-current="step"`. Die Stepper-Zeile über der 3D-Ansicht ist weg,
+  Kopfzeile 60 px (`AppHeader.tsx`, `HEADER_HEIGHT`). Kurzgrund und ganzer Satz kommen aus einer Quelle
+  (`stepper.ts`: `stepBlock`, `stepLine`; `stepBlockedReason` bleibt der ganze Satz).
+- **Musterwerkstatt als Werkzeug:** Der Reiter „Ablauf | Muster“ entfällt; ein Umschaltknopf „Musterwerkstatt“
+  (`view-pattern`, `aria-pressed`) in der Kopfzeile. In der Werkstatt bleiben die Schritte sichtbar, ein Klick
+  führt in den Ablauf auf diesen Schritt; oben in der Seitenleiste „Zurück zu <Schritt>“ (`view-flow`).
+  `?view=muster` bleibt. Knopf heißt jetzt „Für Lauf übernehmen“, UI-Texte „Musterersteller“ → „Musterwerkstatt“.
+- **Schrittlayout** (`components/StepLayout.tsx`): Kopf mit Titel und einem Satz zum Stand
+  (`state/stepSummary.ts`), Inhalt scrollt allein, Fuß mit der Hauptaktion und dem Grund bleibt immer sichtbar.
+  Alle vier Schritte umgestellt, Inhalte sonst unverändert (spätere Pakete): Modell „Gewählt: …“ und
+  `to-decompose`; Zerlegen `start-job` (mit Lauf „Neu prüfen“, zweitrangig, wenn der Lauf aktuell ist) und
+  `to-simulation`; Simulation `to-export`; Export neue Hauptaktion „Alle n Programme herunterladen (ZIP)“
+  (`components/ExportAll.tsx`, `export-all`), nur machbare Module, die Zeile darunter nennt die fehlenden. Dafür
+  `state/zip.ts`: ZIP ohne Kompression nach APPNOTE (keine neue Abhängigkeit), CRC-32 gegen den IEEE-Prüfwert
+  getestet, Archiv zusätzlich mit Pythons `zipfile.testzip()` gegengeprüft.
+- **Kontrast** (`web/src/theme.ts`, an `MantineProvider` per `cssVariablesResolver`): `primaryShade` 8 (Blau 8
+  weiß 5,0 : 1 statt 3,6 : 1), `autoContrast` mit Leuchtdichte-Schwelle 0,19, damit jede Farbe der Stufen 8/9 als
+  gefüllte Fläche ≥ 4,5 : 1 erreicht (Grün 8 bekommt schwarze Schrift 6,1 : 1, Rot 8 bleibt weiß 4,5 : 1).
+  Mantines Grün/Gelb/Orange/Türkis/Limette haben keine Stufe, die als Schrift auf Weiß 4,5 : 1 schafft; im
+  Hellmodus sind `-text`, `-light-color`, `-outline` deshalb `color-mix` der Stufe 9 mit Schwarz (Grün 6,3 : 1),
+  Rot/Blau/Cyan Stufe 9. „dimmed“ hell Grau 7 (8,2 : 1), dunkel zwischen Dunkel 1 und 2 (vorher 4,0 : 1),
+  Fehlerschrift dunkel Rot 4. Kein Hex im Code; `theme.test.ts` rechnet alle Paare nach WCAG nach.
+  `STATUS_COLOR.veraltet` ist jetzt Orange (Leitbild-Artboard).
+- **Icons:** `components/icons.tsx` mit dem gemeinsamen `Svg` (aus `ParamIcons.tsx` verschoben) und Haken,
+  Warnung, X, Mond, Sonne, Play, Pause, Anfang/Ende, Zurücksetzen, Chevron, Pfeile, Download, Kopieren, Extern,
+  Musterwerkstatt, Start-/Endmarke. Alle Zeichen-Icons (☾ ☀ ⏮ ▶ ⏸ ⏭ ↺ ✓ ○ □ →) ersetzt; „↔“ und „×“ bleiben als
+  Text.
+- **Fehler behoben:** Wandgrund „… Andere Wand wählen.“ stand doppelt, wenn der Grund die Handlung schon
+  enthielt (Fake-API). Jetzt `wallReasonText` in `state/stepSummary.ts`, mit Test.
+- Kopfzeile bei 1280 px mit laufendem Job: Stufenname der Job-Leiste und die Trennstriche zwischen den
+  Schritten erst ab 1408 px (`visibleFrom="xl"`), sonst wurden die Schrittnamen abgeschnitten. Auf „Zerlegen &
+  prüfen“ ist die Job-Leiste ausgeblendet; dort steht der Fortschritt im Schritt selbst.
+- Tests: neu `theme.test.ts`, `state/stepSummary.test.ts`, `state/zip.test.ts`; `stepper.test.ts` (+2),
+  `App.test.tsx` (Kopfzeile, Werkstatt-Umschalter, Fuß-Aktionen). e2e angepasst, wo die Struktur sich änderte:
+  `view-switch`/`aria-selected` → `view-pattern` mit `aria-pressed` (muster, muster-ablauf); params.spec wartet vor
+  dem Ziehen auf die fertig aufgeklappte Gruppe (sonst scrollt Chrome den noch animierenden Accordion-Kasten mit,
+  und das Feld springt danach um 42 px; die neue Seitenleiste machte das Rennen sichtbar). g6.spec unverändert,
+  alle dort genutzten Testids (`step-*` mit `data-status`, `to-*`, `start-job`, `download-*-v2`, `view-*-v3`,
+  `player-*`, `collision-*`) sind an ihren Elementen; `view-pattern`/`view-flow` enden nicht auf `-v3`.
+- Prüfung lokal: web lint, typecheck, vitest 28 Dateien/204 Tests grün; e2e shell, params, player, scene, start,
+  muster, muster-ablauf, muster-fuellung (13) grün gegen Fake bzw. echte API. Sichtprüfung 1440 × 900 und
+  1280 × 800, hell und dunkel, `?fake=1` und `?fake=ok`: Start, Modell, Einrichten, Rechnet (auch aus der
+  Werkstatt), Ergebnis, Simulation, Export, veraltet; kein horizontaler Überlauf; ZIP-Download geprüft.
+- Offen: G6 im nächsten Cloud-verify (lokal fehlen `runs/verify/S1`, `S3`). Die Job-Leiste wird in Paket 1b zur
+  Job-Pille; der Fortschritt „Rechnet“ zieht in einem späteren Paket in die Hauptfläche, StaleBanner und
+  Dialektwahl ebenso. Die Wandliste zeigt Projektname und Wandzahl noch doppelt (Kopfsatz und Liste).

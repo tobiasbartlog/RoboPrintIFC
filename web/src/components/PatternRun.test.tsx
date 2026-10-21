@@ -163,7 +163,7 @@ describe('Fehlerzustände und Bedienbarkeit', () => {
   });
 });
 
-describe('Für Lauf verwenden', () => {
+describe('Für Lauf übernehmen', () => {
   it('übernimmt Muster und Regler aus dem Musterersteller und springt in „Zerlegen & prüfen“', async () => {
     const { store, patternStore } = setup();
     await toDecompose();
@@ -176,7 +176,8 @@ describe('Für Lauf verwenden', () => {
     expect(store.getState().patternChoice).toMatchObject({ infill_pattern: 'sinus', layer_order: 'alternate' });
     expect(JSON.parse(store.getState().patternChoice.pattern_params)).toEqual({ wavelength_mm: 180 });
     expect(store.getState().step).toBe('decompose');
-    expect(screen.getByTestId('view-flow')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('view-pattern')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('step-decompose-panel')).toBeInTheDocument();
     expect(screen.getByTestId('pattern-choice-summary')).toHaveTextContent('Sinuswelle · Schichtfolge wechselnd · 1 Regler geändert');
   });
 

@@ -1,15 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from './App';
 import { createFakeApi } from './state/fakeApi';
+import { createFakePatternApi } from './state/fakePatternApi';
+import { createPatternStore } from './state/patternStore';
 import { createAppStore } from './state/store';
 
 describe('App', () => {
-  it('zeigt den Titel und den Stepper', async () => {
+  it('zeigt den Titel und die Schritte in der Kopfzeile', async () => {
     render(<App api={createFakeApi()} />);
     await screen.findByTestId('example-demo');
     expect(screen.getByRole('heading', { name: 'RoboPrintIFC' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Schritte' })).toBeInTheDocument();
     expect(screen.getByTestId('step-model')).toHaveAttribute('data-status', 'fehlt');
-    expect(screen.getByTestId('step-export-reason')).toHaveTextContent('Erst zerlegen & prüfen.');
+    expect(screen.getByTestId('step-model')).toHaveAttribute('aria-current', 'step');
+    // Gesperrt: Kurzgrund sichtbar, ganzer Satz im Tooltip, per Tastatur erreichbar (aria-disabled statt disabled)
+    const exp = screen.getByTestId('step-export');
+    expect(screen.getByTestId('step-export-status')).toHaveTextContent('fehlt: erst zerlegen');
+    expect(exp).toHaveAttribute('title', 'Erst zerlegen & prüfen.');
+    expect(exp).toHaveAttribute('aria-disabled', 'true');
+    expect(exp).not.toHaveAttribute('disabled');
+    fireEvent.click(exp);
+    expect(screen.getByTestId('step-model-panel')).toBeInTheDocument();
   });
 
   it('führt vom Beispiel bis zur Teileliste', async () => {
@@ -19,9 +30,42 @@ describe('App', () => {
     fireEvent.click(await screen.findByTestId('example-demo'));
     expect(await screen.findByTestId('wall-reason-duenn')).toHaveTextContent('24 mm');
     fireEvent.click(screen.getByTestId('wall-select-box'));
+    expect(screen.getByTestId('step-model-status')).toHaveTextContent('aktuell');
+    expect(screen.getByTestId('model-selected')).toHaveTextContent('Gewählt: box');
     fireEvent.click(screen.getByTestId('to-decompose'));
+    expect(screen.getByTestId('step-decompose')).toHaveAttribute('aria-current', 'step');
     fireEvent.click(screen.getByTestId('start-job'));
     await waitFor(() => expect(screen.getByTestId('part-status-P01')).toHaveTextContent('machbar'), { timeout: 10_000 });
     expect(screen.getByTestId('step-decompose')).toHaveAttribute('data-status', 'aktuell');
+    expect(screen.getByTestId('step-decompose-panel-status')).toHaveTextContent('1 von 1 Modul ist machbar.');
+    // Hauptaktion im Fuß: weiter zur Simulation, „Neu prüfen“ ist zweitrangig
+    expect(screen.getByTestId('start-job')).toHaveTextContent('Neu prüfen');
+    fireEvent.click(screen.getByTestId('to-simulation'));
+    expect(screen.getByTestId('step-simulation-panel')).toBeInTheDocument();
+  });
+
+  it('Musterwerkstatt ist ein Werkzeug: Knopf öffnet sie, Schritt oder Rückweg führt in den Ablauf', async () => {
+    const patternApi = createFakePatternApi();
+    render(<App api={createFakeApi()} patternApi={patternApi} patternStore={createPatternStore(patternApi, { debounceMs: 0 })} />);
+    await screen.findByTestId('example-demo');
+    const tool = screen.getByTestId('view-pattern');
+    expect(tool).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(tool);
+    expect(tool).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByTestId('pattern-panel')).toBeInTheDocument();
+    // Die Schritte bleiben sichtbar, keiner ist „aktuell gezeigt“
+    expect(screen.getByTestId('step-model')).not.toHaveAttribute('aria-current');
+    expect(screen.getByTestId('view-flow')).toHaveTextContent('Zurück zum Modell');
+
+    fireEvent.click(screen.getByTestId('step-model'));
+    expect(tool).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('step-model-panel')).toBeInTheDocument();
+    await screen.findByTestId('example-demo');
+
+    fireEvent.click(tool);
+    fireEvent.click(await screen.findByTestId('view-flow'));
+    expect(screen.getByTestId('step-model-panel')).toBeInTheDocument();
+    await screen.findByTestId('example-demo');
   });
 });

@@ -12,9 +12,9 @@ function setup(opts?: Parameters<typeof createFakePatternApi>[0]) {
 }
 
 describe('Musterersteller', () => {
-  it('ist über den Reiter „Muster“ erreichbar und zeichnet die Vorschau', async () => {
+  it('ist über den Knopf „Musterwerkstatt“ erreichbar und zeichnet die Vorschau', async () => {
     const { patternStore } = setup();
-    expect(screen.getByTestId('view-pattern')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('view-pattern')).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByTestId('pattern-svg')).toBeInTheDocument();
     expect(patternStore.getState().catalog).not.toBeNull();
     // Strang nach Segmentart, Start/Ende, Kontakte, Legende mit den vorhandenen Arten

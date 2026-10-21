@@ -2,6 +2,7 @@ import { Alert, Badge, Box, Button, Group, Loader, Paper, SimpleGrid, Stack, Tex
 import { useEffect, useState } from 'react';
 import type { PatternPreview } from '../contracts';
 import { ErrorNote } from '../components/common';
+import { ArrowRightIcon, EndMarkIcon, StartMarkIcon } from '../components/icons';
 import { usePatternStore } from '../state/patternContext';
 import { contactStyle, duration, LAYER_CHANGE_LABEL, length, mm, num, percent, RULE_TITLE, seconds, segmentStyle, spacingSummary } from '../state/patterns';
 import { PatternSvg } from './PatternSvg';
@@ -44,9 +45,20 @@ function Legend({ preview }: { preview: PatternPreview }) {
         <Swatch color="var(--mantine-color-dimmed)" dashed />
         <Text size="xs">nächste Schicht (umgekehrt)</Text>
       </Group>
-      <Text size="xs">○ Start</Text>
-      <Text size="xs">□ Ende</Text>
-      <Text size="xs">→ Druckrichtung</Text>
+      <Group gap={6} wrap="nowrap">
+        <Box c="var(--mantine-color-green-7)">
+          <StartMarkIcon />
+        </Box>
+        <Text size="xs">Start</Text>
+      </Group>
+      <Group gap={6} wrap="nowrap">
+        <EndMarkIcon />
+        <Text size="xs">Ende</Text>
+      </Group>
+      <Group gap={6} wrap="nowrap">
+        <ArrowRightIcon size={14} />
+        <Text size="xs">Druckrichtung</Text>
+      </Group>
       <Group gap={6} wrap="nowrap">
         <Box aria-hidden style={{ width: 12, height: 12, borderRadius: 6, border: '2px solid var(--mantine-color-red-6)' }} />
         <Text size="xs">Regelverstoß</Text>

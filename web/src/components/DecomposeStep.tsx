@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Paper, Progress, Stack, Text, Title } from '@mantine/core';
+import { Badge, Button, Group, Paper, Progress, Stack, Text } from '@mantine/core';
 import { useMemo } from 'react';
 import { clock, linkLabel, obstacleLabel } from '../player/labels';
 import { groupOf, groupParts } from '../state/partGroups';
@@ -12,6 +12,9 @@ import { ParamsPanel } from './ParamsPanel';
 import { PartPatternStats } from './PartPatternStats';
 import { PatternChoice } from './PatternChoice';
 import { stageLabel } from '../state/moduleView';
+import { decomposeSummary } from '../state/stepSummary';
+import { ArrowRightIcon, PlayIcon } from './icons';
+import { StepLayout } from './StepLayout';
 
 const num = (n: number) => n.toLocaleString('de-DE');
 
@@ -39,38 +42,60 @@ export function DecomposeStep() {
   const hasFreshRun = status.decompose === 'aktuell';
   const cancelled = job.state?.state === 'cancelled';
 
+  // Mit Lauf: „Neu prüfen“ neben „Weiter zur Simulation“; hervorgehoben ist, was als Nächstes dran ist.
+  const footer = (
+    <Stack gap={6} data-testid="start-job-bar">
+      <Group gap="xs">
+        <Button
+          size="md"
+          variant={hasFreshRun ? 'default' : 'filled'}
+          disabled={reason !== null}
+          onClick={() => void start()}
+          leftSection={run ? undefined : <PlayIcon />}
+          style={{ flex: run ? '0 0 auto' : 1 }}
+          data-testid="start-job"
+        >
+          {run ? 'Neu prüfen' : 'Zerlegen & prüfen'}
+        </Button>
+        {run ? (
+          <Button
+            size="md"
+            variant={hasFreshRun ? 'filled' : 'default'}
+            disabled={status.simulation === 'fehlt'}
+            onClick={() => setStep('simulation')}
+            rightSection={<ArrowRightIcon />}
+            style={{ flex: 1 }}
+            data-testid="to-simulation"
+          >
+            Weiter zur Simulation
+          </Button>
+        ) : null}
+      </Group>
+      <Reason text={reason} testid="start-job-reason" />
+      {reason === null && run === null ? (
+        <Text size="xs" c="dimmed" ta="center" data-testid="start-job-hint">
+          Rechnet im Hintergrund und lässt sich abbrechen.
+        </Text>
+      ) : null}
+    </Stack>
+  );
+  const summary = decomposeSummary({
+    running,
+    cancelled,
+    stage: running ? stageLabel(job.state?.stage ?? null) : null,
+    stale,
+    direct: run?.basis.direct === true,
+    blocked: reason,
+    parts: run?.summary.parts ?? null,
+  });
+
   return (
-    <Stack gap="md" data-testid="step-decompose-panel">
-      <Title order={3}>Zerlegen & prüfen</Title>
+    <StepLayout testid="step-decompose-panel" title="Zerlegen & prüfen" status={summary} footer={footer}>
       <Text size="sm" data-testid="decompose-wall">
         Wand: {wallName ?? (run?.basis.direct ? 'keine (Lauf direkt geöffnet)' : 'noch keine gewählt')}
       </Text>
       <PatternChoice />
       <ParamsPanel />
-
-      {/* Bleibt am unteren Rand der Seitenleiste sichtbar, auch wenn die Druckeinstellungen aufgeklappt sind. */}
-      <Stack
-        gap={4}
-        py="xs"
-        data-testid="start-job-bar"
-        style={{
-          position: 'sticky',
-          bottom: 0,
-          zIndex: 3,
-          background: 'var(--mantine-color-body)',
-          borderTop: '1px solid var(--mantine-color-default-border)',
-        }}
-      >
-        <Button
-          variant={hasFreshRun ? 'default' : 'filled'}
-          disabled={reason !== null}
-          onClick={() => void start()}
-          data-testid="start-job"
-        >
-          Zerlegen & prüfen
-        </Button>
-        <Reason text={reason} testid="start-job-reason" />
-      </Stack>
 
       {job.state && (running || cancelled) ? (
         <Paper withBorder p="sm" data-testid="job-progress" data-state={job.state.state}>
@@ -181,13 +206,8 @@ export function DecomposeStep() {
               </Paper>
             );
           })}
-          <Stack gap={4}>
-            <Button disabled={status.simulation === 'fehlt'} onClick={() => setStep('simulation')} data-testid="to-simulation">
-              Weiter zur Simulation
-            </Button>
-          </Stack>
         </Stack>
       ) : null}
-    </Stack>
+    </StepLayout>
   );
 }

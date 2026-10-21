@@ -1,12 +1,13 @@
-import { ActionIcon, AppShell, Box, Button, Group, MantineProvider, Stack, Text, Title, createTheme, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { AppShell, Box, Button, MantineProvider, Text } from '@mantine/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppHeader, HEADER_HEIGHT } from './components/AppHeader';
 import { DecomposeStep } from './components/DecomposeStep';
 import { ExportStep } from './components/ExportStep';
-import { JobBar } from './components/JobBar';
+import { ArrowLeftIcon } from './components/icons';
 import { SceneLegend } from './components/SceneLegend';
 import { ModelStep } from './components/ModelStep';
 import { SimulationStep } from './components/SimulationStep';
-import { StepperBar } from './components/StepperBar';
+import { StepLayout } from './components/StepLayout';
 import { realPatternApi } from './api/patternClient';
 import { PatternPanel } from './pattern/PatternPanel';
 import { PatternWorkspace } from './pattern/PatternWorkspace';
@@ -18,26 +19,11 @@ import { createFakePatternApi } from './state/fakePatternApi';
 import type { PatternApi } from './state/patternApi';
 import { PatternStoreProvider, usePatternStoreApi } from './state/patternContext';
 import { createPatternStore, type PatternStore } from './state/patternStore';
+import type { StepId } from './state/stepper';
 import { createAppStore, type AppStore } from './state/store';
 import { StoreProvider, useAppStore, useAppStoreApi } from './state/storeContext';
 import { ViewContext, type View } from './state/viewContext';
-
-const theme = createTheme({ primaryColor: 'blue', defaultRadius: 'md' });
-
-function ColorSchemeToggle() {
-  const { setColorScheme } = useMantineColorScheme();
-  const computed = useComputedColorScheme('light');
-  return (
-    <ActionIcon
-      variant="default"
-      aria-label="Hell- und Dunkelmodus wechseln"
-      onClick={() => setColorScheme(computed === 'light' ? 'dark' : 'light')}
-      data-testid="color-scheme-toggle"
-    >
-      {computed === 'light' ? '☾' : '☀'}
-    </ActionIcon>
-  );
-}
+import { cssVariablesResolver, theme } from './theme';
 
 function StepPanel() {
   const step = useAppStore((s) => s.step);
@@ -114,72 +100,77 @@ export function viewFromSearch(search: string): View {
   return new URLSearchParams(search).get('view') === 'muster' ? 'pattern' : 'flow';
 }
 
-/**
- * Umschalter zwischen dem Ablauf (vier Schritte) und dem Mustererstellers. Das Muster ist kein
- * fünfter Schritt: Es braucht weder Modell noch Lauf und ist ein eigenes Werkzeug mit eigener
- * Vorschau; ein Reiter in der Kopfzeile ist von jedem Schritt aus erreichbar.
- */
-function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+const BACK_LABEL: Record<StepId, string> = {
+  model: 'Zurück zum Modell',
+  decompose: 'Zurück zu Zerlegen & prüfen',
+  simulation: 'Zurück zur Simulation',
+  export: 'Zurück zum Export',
+};
+
+/** Seitenleiste der Musterwerkstatt: Rückweg in den Ablauf, dann die Regler. */
+function PatternSide({ onBack }: { onBack: () => void }) {
+  const step = useAppStore((s) => s.step);
   return (
-    <Group gap={4} wrap="nowrap" role="tablist" aria-label="Ansicht" data-testid="view-switch">
-      <Button role="tab" aria-selected={view === 'flow'} size="xs" variant={view === 'flow' ? 'filled' : 'default'} onClick={() => onChange('flow')} data-testid="view-flow">
-        Ablauf
-      </Button>
-      <Button role="tab" aria-selected={view === 'pattern'} size="xs" variant={view === 'pattern' ? 'filled' : 'default'} onClick={() => onChange('pattern')} data-testid="view-pattern">
-        Muster
-      </Button>
-    </Group>
+    <StepLayout
+      testid="pattern-side"
+      title="Musterwerkstatt"
+      status="Gilt für den nächsten Lauf nach „Für Lauf übernehmen“."
+      top={
+        <Button variant="subtle" size="compact-sm" leftSection={<ArrowLeftIcon />} onClick={onBack} data-testid="view-flow" style={{ alignSelf: 'flex-start' }}>
+          {BACK_LABEL[step]}
+        </Button>
+      }
+    >
+      <PatternPanel />
+    </StepLayout>
   );
 }
 
+/**
+ * Ablauf (vier Schritte) und Musterwerkstatt. Das Muster ist kein fünfter Schritt: Es braucht weder Modell noch
+ * Lauf und ist ein Werkzeug mit eigener Vorschau, erreichbar über einen Knopf in der Kopfzeile.
+ */
 function Shell({ initialView }: { initialView: View }) {
   useDirectEntry();
   const [view, setView] = useState<View>(initialView);
+  const setStep = useAppStore((s) => s.setStep);
   const patternStore = usePatternStoreApi();
   useEffect(() => {
     if (view === 'pattern' && patternStore.getState().catalog === null) void patternStore.getState().loadCatalog();
   }, [view, patternStore]);
+  const openStep = useCallback(
+    (step: StepId) => {
+      setView('flow');
+      setStep(step);
+    },
+    [setStep],
+  );
   return (
     <ViewContext.Provider value={setView}>
-    <AppShell header={{ height: 56 }} aside={{ width: { base: 340, lg: 440 }, breakpoint: 'sm' }} padding="md">
-      <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Title order={1} size="h3">
-            RoboPrintIFC
-          </Title>
-          <Group gap="md" wrap="nowrap">
-            <ViewSwitch view={view} onChange={setView} />
-            <JobBar />
-            <ColorSchemeToggle />
-          </Group>
-        </Group>
-      </AppShell.Header>
-      <AppShell.Main>
-        <Stack gap="md" h="calc(100vh - 56px - 2 * var(--mantine-spacing-md))" style={{ minWidth: 0 }}>
-          {view === 'pattern' ? (
-            <Box style={{ flex: 1, minHeight: 0 }}>
+      <AppShell header={{ height: HEADER_HEIGHT }} aside={{ width: { base: 340, lg: 440 }, breakpoint: 'sm' }} padding="md">
+        <AppShell.Header>
+          <AppHeader view={view} onView={setView} onStep={openStep} />
+        </AppShell.Header>
+        <AppShell.Main>
+          <Box h={`calc(100vh - ${HEADER_HEIGHT}px - 2 * var(--mantine-spacing-md))`} style={{ minWidth: 0, position: 'relative' }}>
+            {view === 'pattern' ? (
               <PatternWorkspace />
-            </Box>
-          ) : (
-            <>
-              <StepperBar />
-              <Box style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+            ) : (
+              <>
                 <PlayerScene />
                 <WallPreviewLayer />
                 <SceneEmptyHint />
                 <SceneLegend />
-              </Box>
-            </>
-          )}
-        </Stack>
-      </AppShell.Main>
-      <AppShell.Aside p="md">
-        {/* Nur senkrecht scrollen: breite Inhalte (DRL-Vorschau) scrollen in ihrem eigenen Kasten. */}
-        <Box h="100%" data-testid="side-panel" style={{ overflowY: 'auto', overflowX: 'hidden', paddingRight: 4 }}>
-          {view === 'pattern' ? <PatternPanel /> : <StepPanel />}
-        </Box>
-      </AppShell.Aside>
-    </AppShell>
+              </>
+            )}
+          </Box>
+        </AppShell.Main>
+        <AppShell.Aside>
+          <Box h="100%" data-testid="side-panel" data-view={view} style={{ minHeight: 0 }}>
+            {view === 'pattern' ? <PatternSide onBack={() => setView('flow')} /> : <StepPanel />}
+          </Box>
+        </AppShell.Aside>
+      </AppShell>
     </ViewContext.Provider>
   );
 }
@@ -193,7 +184,7 @@ export function App({ api, store, patternApi, patternStore, initialView }: { api
     [patternApi, patternStore],
   );
   return (
-    <MantineProvider theme={theme} defaultColorScheme="light">
+    <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="light">
       <StoreProvider store={s}>
         <PatternStoreProvider store={ps}>
           <Shell initialView={initialView ?? viewFromSearch(window.location.search)} />

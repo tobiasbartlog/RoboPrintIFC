@@ -1,6 +1,7 @@
 import { Button, Group, NumberInput, Paper, Stack, Text } from '@mantine/core';
 import type { PatternInfo, PatternSolveResult } from '../contracts';
 import { ErrorNote, Reason } from '../components/common';
+import { CheckIcon, StartMarkIcon } from '../components/icons';
 import { usePatternStore } from '../state/patternContext';
 import { effectiveValue, inRange, mm, num, patternInfo, percent, WALL_CONTACT_PARAM, type PatternValue } from '../state/patterns';
 
@@ -20,7 +21,7 @@ function WallContactToggle({ info }: { info: PatternInfo | null }) {
         variant={on ? 'filled' : 'default'}
         aria-pressed={on}
         onClick={() => setParam(spec.name, !on)}
-        leftSection={<span aria-hidden>{on ? '✓' : '○'}</span>}
+        leftSection={on ? <CheckIcon /> : <StartMarkIcon size={14} />}
         justify="flex-start"
         data-testid="pattern-wall-contact"
         data-on={on}

@@ -1,8 +1,11 @@
-import { Badge, Button, FileButton, Group, Loader, Paper, Radio, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { Badge, Button, FileButton, Group, Loader, Paper, Radio, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import type { WallEntry } from '../contracts';
+import { modelSummary, wallReasonText } from '../state/stepSummary';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { ErrorNote, Reason } from './common';
+import { ArrowRightIcon, CheckIcon, XIcon } from './icons';
+import { StepLayout } from './StepLayout';
 
 function dims(w: WallEntry): string {
   const n = (v: number) => Math.round(v).toLocaleString('de-DE');
@@ -31,9 +34,25 @@ export function ModelStep() {
   }, [loadExamples]);
 
   const next = blocked('decompose');
+  const wallName = project?.walls.find((w) => w.wall_id === wallId)?.name ?? null;
+  const footer = (
+    <Stack gap={6}>
+      {wallName ? (
+        <Text size="sm" c="dimmed" data-testid="model-selected">
+          Gewählt:{' '}
+          <Text span fw={700} c="var(--mantine-color-text)">
+            {wallName}
+          </Text>
+        </Text>
+      ) : null}
+      <Button size="md" disabled={next !== null} onClick={() => setStep('decompose')} rightSection={<ArrowRightIcon />} data-testid="to-decompose">
+        Weiter zu Zerlegen & prüfen
+      </Button>
+      <Reason text={next} testid="to-decompose-reason" />
+    </Stack>
+  );
   return (
-    <Stack gap="md" data-testid="step-model-panel">
-      <Title order={3}>Modell</Title>
+    <StepLayout testid="step-model-panel" title="Modell" status={busy ? 'Modell wird geladen …' : modelSummary(project, wallId)} footer={footer}>
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm" fw={600}>
@@ -97,8 +116,19 @@ export function ModelStep() {
           </Group>
           <Radio.Group value={wallId ?? ''} onChange={selectWall}>
             <Stack gap="xs">
-              {project.walls.map((w) => (
-                <Paper key={w.wall_id} withBorder p="xs" data-testid={`wall-row-${w.wall_id}`} data-eligible={w.eligible}>
+              {project.walls.map((w) => {
+                const reason = wallReasonText(w);
+                const selected = w.wall_id === wallId;
+                return (
+                <Paper
+                  key={w.wall_id}
+                  withBorder
+                  p="xs"
+                  data-testid={`wall-row-${w.wall_id}`}
+                  data-eligible={w.eligible}
+                  data-selected={selected}
+                  style={selected ? { borderColor: 'var(--mantine-primary-color-filled)', boxShadow: 'inset 0 0 0 1px var(--mantine-primary-color-filled)' } : undefined}
+                >
                   <Radio
                     value={w.wall_id}
                     disabled={!w.eligible}
@@ -112,31 +142,31 @@ export function ModelStep() {
                         <Text size="xs" c="dimmed" data-testid={`wall-dims-${w.wall_id}`}>
                           L × H × D {dims(w)}
                         </Text>
-                        <Badge size="sm" color={w.eligible ? 'green' : 'red'} variant="light" data-testid={`wall-eligible-${w.wall_id}`}>
+                        <Badge
+                          size="sm"
+                          color={w.eligible ? 'green' : 'red'}
+                          variant="light"
+                          leftSection={w.eligible ? <CheckIcon size={12} /> : <XIcon size={12} />}
+                          data-testid={`wall-eligible-${w.wall_id}`}
+                        >
                           {w.eligible ? 'geeignet' : 'ungeeignet'}
                         </Badge>
                         </Group>
                       </Stack>
                     }
                   />
-                  {w.reason ? (
-                    <Text size="xs" c="red" mt={4} data-testid={`wall-reason-${w.wall_id}`}>
-                      {w.eligible ? w.reason : `${w.reason.trim().replace(/\.$/, '')}. Andere Wand wählen.`}
+                  {reason ? (
+                    <Text size="xs" c={w.eligible ? 'dimmed' : 'red'} mt={4} data-testid={`wall-reason-${w.wall_id}`}>
+                      {reason}
                     </Text>
                   ) : null}
                 </Paper>
-              ))}
+                );
+              })}
             </Stack>
           </Radio.Group>
         </Stack>
       ) : null}
-
-      <Stack gap={4} style={{ position: 'sticky', bottom: 0, background: 'var(--mantine-color-body)', paddingBlock: 8, zIndex: 1 }}>
-        <Button disabled={next !== null} onClick={() => setStep('decompose')} data-testid="to-decompose">
-          Weiter zu Zerlegen & prüfen
-        </Button>
-        <Reason text={next} testid="to-decompose-reason" />
-      </Stack>
-    </Stack>
+    </StepLayout>
   );
 }
