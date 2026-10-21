@@ -6,6 +6,7 @@ import { zipStore } from '../state/zip';
 import { ErrorNote, Reason } from './common';
 import { DownloadIcon } from './icons';
 import { saveBlob } from './saveFile';
+import { useFlash } from './timing';
 
 export type Dialect = 'v2' | 'v3';
 
@@ -18,6 +19,8 @@ export function ExportAll({ dialect }: { dialect: Dialect }) {
   const loadRun = useAppStore((s) => s.loadRunFile);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; detail: string } | null>(null);
+  // Bestätigung im Fuß: Name der gespeicherten Datei für 3 s
+  const saved = useFlash(3000);
   const parts = run?.summary.parts ?? [];
   const ok = parts.filter((p) => p.status === 'machbar').map((p) => p.part_id);
   const bad = parts.filter((p) => p.status !== 'machbar').map((p) => p.part_id);
@@ -35,7 +38,9 @@ export function ExportAll({ dialect }: { dialect: Dialect }) {
         const text = await loadRun(`parts/${id}/program.${dialect}.drl`);
         entries.push({ name: `${scenario}_${id}.${dialect}.drl`, data: enc.encode(text) });
       }
-      saveBlob(`${scenario}_drl_${dialect}.zip`, new Blob([zipStore(entries)], { type: 'application/zip' }));
+      const name = `${scenario}_drl_${dialect}.zip`;
+      saveBlob(name, new Blob([zipStore(entries)], { type: 'application/zip' }));
+      saved.flash(name);
     } catch (e) {
       setError({ message: 'Die Programme konnten nicht geladen werden. Erneut versuchen.', detail: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -51,13 +56,13 @@ export function ExportAll({ dialect }: { dialect: Dialect }) {
       <Button size="md" fullWidth leftSection={<DownloadIcon />} disabled={reason !== null} loading={busy} onClick={() => void pack()} data-testid="export-all">
         {label}
       </Button>
-      <Reason text={reason} testid="export-all-reason" />
+      <Reason text={reason} testid="export-all-reason" goto={reason ? 'decompose' : null} />
       {reason === null ? (
-        <Text size="xs" c="dimmed" ta="center" data-testid="export-all-hint" aria-live="polite">
-          {busy ? 'ZIP wird gepackt …' : `Dialekt ${dialect}.${missing}`}
+        <Text size="xs" c={saved.active && !busy ? 'var(--mantine-color-green-text)' : 'dimmed'} ta="center" data-testid="export-all-hint" aria-live="polite">
+          {busy ? 'ZIP wird gepackt …' : saved.active ? `Gespeichert: ${saved.active}` : `Dialekt ${dialect}.${missing}`}
         </Text>
       ) : null}
-      {error ? <ErrorNote message={error.message} detail={error.detail} testid="export-all-error" /> : null}
+      {error ? <ErrorNote message={error.message} detail={error.detail} testid="export-all-error" retry={{ onClick: () => void pack() }} /> : null}
     </Stack>
   );
 }

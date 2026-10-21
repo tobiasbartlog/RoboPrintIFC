@@ -2,7 +2,7 @@
  * Schmale Schnittstelle der Shell zum Backend. Der Orchestrator verdrahtet sie beim Merge mit
  * dem echten Client (`src/api/client.ts`); Tests und Fixture-Betrieb nutzen `fakeApi.ts`.
  */
-import type { Example, JobCreate, JobState, PartPatternLayer, PartPatternReport, ProjectInfo } from '../contracts';
+import type { Example, Health, JobCreate, JobState, PartPatternLayer, PartPatternReport, ProjectInfo } from '../contracts';
 
 export type ProjectSource = { examplePath: string } | { file: File };
 export type WallFrame = 'L' | 'building';
@@ -10,6 +10,8 @@ export type WallFrame = 'L' | 'building';
 export type PointsFrame = 'P' | 'L' | 'W' | 'B';
 
 export interface ApiPort {
+  /** Erreichbarkeit des Rechenkerns (GET /api/health); wirft, wenn er nicht antwortet. */
+  health(): Promise<Health>;
   listExamples(): Promise<Example[]>;
   /** Legt das Projekt an und liefert direkt die Wandliste (POST /projects + GET /projects/{id}). */
   createProject(source: ProjectSource): Promise<ProjectInfo>;

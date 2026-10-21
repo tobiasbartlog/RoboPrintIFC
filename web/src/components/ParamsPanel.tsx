@@ -15,7 +15,7 @@ import {
   Tooltip,
   VisuallyHidden,
 } from '@mantine/core';
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   assumptionText,
   countChanged,
@@ -30,6 +30,7 @@ import {
   type ParamMode,
   type ParamValues,
 } from '../state/params';
+import { paramProblem } from '../state/paramChecks';
 import { useAppStore } from '../state/storeContext';
 import { ResetIcon, SearchIcon } from './icons';
 import { GroupIcon } from './ParamIcons';
@@ -101,9 +102,27 @@ function ChangedDot({ changed, testid }: { changed: boolean; testid: string }) {
   );
 }
 
-function ParamField({ def, value, changed, id, labelId }: { def: ParamDef; value: unknown; changed: boolean; id: string; labelId: string }) {
+function ParamField({
+  def,
+  value,
+  changed,
+  id,
+  labelId,
+  errorId,
+}: {
+  def: ParamDef;
+  value: unknown;
+  changed: boolean;
+  id: string;
+  labelId: string;
+  /** Kennung der Fehlermeldung unter der Zeile; gesetzt, wenn der Wert nicht geht. */
+  errorId: string | null;
+}) {
   const setParam = useAppStore((s) => s.setParam);
   const testid = `param-${def.key}`;
+  // Ungültig: roter Rand und `aria-invalid` (Mantine), die Meldung steht unter der Zeile. `aria-describedby`
+  // setzt Mantine selbst (und überschriebe ihn); deshalb verweist `aria-errormessage` auf die Meldung.
+  const invalid = errorId ? { error: true, 'aria-errormessage': errorId } : {};
   if (def.kind === 'choice') {
     return (
       <SegmentedControl
@@ -127,7 +146,8 @@ function ParamField({ def, value, changed, id, labelId }: { def: ParamDef; value
         style={{ flexShrink: 0 }}
         value={String(value)}
         onChange={(e) => setParam(def.key, e.currentTarget.value)}
-        styles={changed ? { input: CHANGED_FIELD } : undefined}
+        styles={changed && !errorId ? { input: CHANGED_FIELD } : undefined}
+        {...invalid}
         data-testid={testid}
       />
     );
@@ -146,7 +166,8 @@ function ParamField({ def, value, changed, id, labelId }: { def: ParamDef; value
       rightSection={def.unit ? <Text size="xs" c="dimmed">{def.unit}</Text> : undefined}
       rightSectionWidth={def.unit ? 40 : undefined}
       rightSectionPointerEvents="none"
-      styles={changed ? { input: CHANGED_FIELD } : undefined}
+      styles={changed && !errorId ? { input: CHANGED_FIELD } : undefined}
+      {...invalid}
       data-testid={testid}
     />
   );
@@ -155,6 +176,8 @@ function ParamField({ def, value, changed, id, labelId }: { def: ParamDef; value
 function ParamRow({ def, values }: { def: ParamDef; values: ParamValues }) {
   const resetParam = useAppStore((s) => s.resetParam);
   const changed = isChanged(def, values);
+  const problem = paramProblem(def, values[def.key], values);
+  const errorId = problem ? `param-error-${def.key}` : null;
   const second = secondaryLine(def, values);
   const id = `param-input-${def.key}`;
   const labelId = `param-label-${def.key}`;
@@ -181,7 +204,7 @@ function ParamRow({ def, values }: { def: ParamDef; values: ParamValues }) {
             ) : null}
           </Text>
         </Group>
-        <ParamField def={def} value={values[def.key]} changed={changed} id={id} labelId={labelId} />
+        <ParamField def={def} value={values[def.key]} changed={changed} id={id} labelId={labelId} errorId={errorId} />
         <Box w={RESET_W} style={{ flexShrink: 0 }}>
           {/* Nur bei geändertem Wert: kein deaktivierter Knopf ohne Grund; der Platz bleibt, damit die Zeilen fluchten. */}
           {changed ? (
@@ -199,6 +222,11 @@ function ParamRow({ def, values }: { def: ParamDef; values: ParamValues }) {
           ) : null}
         </Box>
       </Group>
+      {problem ? (
+        <Text size="xs" c="var(--mantine-color-error)" pl={LABEL_INDENT} id={errorId ?? undefined} data-testid={`param-error-${def.key}`}>
+          {problem}
+        </Text>
+      ) : null}
       {second ? (
         <Text size="xs" c="dimmed" pl={LABEL_INDENT} data-testid={`param-note-${def.key}`}>
           {second}
@@ -208,9 +236,14 @@ function ParamRow({ def, values }: { def: ParamDef; values: ParamValues }) {
   );
 }
 
+/** So lange bleibt „n Einstellungen zurückgesetzt · Rückgängig“ stehen (ms), sofern nichts Neues geändert wird. */
+const UNDO_MS = 8000;
+
 export function ParamsPanel() {
   const params = useAppStore((s) => s.params);
   const resetParams = useAppStore((s) => s.resetParams);
+  const replaceParams = useAppStore((s) => s.replaceParams);
+  const [undo, setUndo] = useState<{ prev: ParamValues; n: number } | null>(null);
   const [mode, setMode] = useState<ParamMode>('basic');
   const [query, setQuery] = useState('');
   const [opened, setOpened] = useState<string[]>([]);
@@ -223,6 +256,22 @@ export function ParamsPanel() {
   const hidden = hiddenInfo(mode, query, params);
   const nChanged = countChanged(PARAMS, params);
   const layers = layersPerModule(params);
+
+  // Die Bestätigung am Knopf verschwindet nach kurzer Zeit oder sobald wieder etwas geändert wird.
+  useEffect(() => {
+    if (!undo) return;
+    if (nChanged > 0) {
+      setUndo(null);
+      return;
+    }
+    const timer = setTimeout(() => setUndo(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [undo, nChanged]);
+
+  function resetAll() {
+    setUndo({ prev: params, n: nChanged });
+    resetParams();
+  }
 
   function changeQuery(q: string) {
     setQuery(q);
@@ -246,9 +295,26 @@ export function ParamsPanel() {
           ) : null}
         </Group>
         {nChanged ? (
-          <Button variant="default" size="compact-xs" onClick={resetParams} data-testid="params-reset-all">
+          <Button variant="default" size="compact-xs" onClick={resetAll} data-testid="params-reset-all">
             Alle zurücksetzen
           </Button>
+        ) : undo ? (
+          <Group gap={4} wrap="nowrap" role="status" data-testid="params-reset-done">
+            <Text size="xs" c="dimmed">
+              {undo.n} {undo.n === 1 ? 'Einstellung' : 'Einstellungen'} zurückgesetzt
+            </Text>
+            <Button
+              variant="subtle"
+              size="compact-xs"
+              onClick={() => {
+                replaceParams(undo.prev);
+                setUndo(null);
+              }}
+              data-testid="params-reset-undo"
+            >
+              Rückgängig
+            </Button>
+          </Group>
         ) : null}
       </Group>
 

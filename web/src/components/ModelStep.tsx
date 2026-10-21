@@ -1,11 +1,35 @@
-import { Badge, Button, FileButton, Group, Loader, Paper, Radio, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Badge, Button, FileButton, Group, Paper, Progress, Radio, Skeleton, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import type { WallEntry } from '../contracts';
 import { modelSummary, wallReasonText } from '../state/stepSummary';
 import { useAppStore, useSteps } from '../state/storeContext';
-import { ErrorNote, Reason } from './common';
-import { ArrowRightIcon, CheckIcon, XIcon } from './icons';
+import { EmptyState, ErrorNote, Reason } from './common';
+import { ArrowRightIcon, CheckIcon, CubeIcon, XIcon } from './icons';
 import { StepLayout } from './StepLayout';
+import { useDelayedFlag } from './timing';
+
+/**
+ * Platzhalter, solange das Modell gelesen wird (erst nach 0,3 s): Name, Stufe, ein laufender Balken und drei
+ * angedeutete Wandzeilen an der Stelle der künftigen Wandliste.
+ */
+function ModelLoading({ name }: { name: string | null }) {
+  return (
+    <Stack gap="xs" data-testid="project-loading" aria-busy role="status">
+      {name ? (
+        <Text size="sm" fw={700} lineClamp={1} title={name}>
+          {name}
+        </Text>
+      ) : null}
+      <Text size="sm" c="var(--mantine-color-blue-text)">
+        Modell wird gelesen, Wände werden erkannt …
+      </Text>
+      <Progress value={100} animated striped size="sm" aria-label="Modell wird gelesen" />
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} height={52} radius="md" />
+      ))}
+    </Stack>
+  );
+}
 
 function dims(w: WallEntry): string {
   const n = (v: number) => Math.round(v).toLocaleString('de-DE');
@@ -20,6 +44,9 @@ export function ModelStep() {
   const busy = useAppStore((s) => s.projectBusy);
   const error = useAppStore((s) => s.projectError);
   const detail = useAppStore((s) => s.projectErrorDetail);
+  const busyName = useAppStore((s) => s.projectBusyName);
+  const runError = useAppStore((s) => s.runError);
+  const runErrorDetail = useAppStore((s) => s.runErrorDetail);
   const project = useAppStore((s) => s.project);
   const wallId = useAppStore((s) => s.wallId);
   const selectWall = useAppStore((s) => s.selectWall);
@@ -28,6 +55,16 @@ export function ModelStep() {
   // Nach dem Öffnen klappt die Beispielliste ein, damit „Weiter“ ohne Scrollen sichtbar bleibt.
   const [pickOpen, setPickOpen] = useState(false);
   const showPicker = project === null || pickOpen;
+  const showLoading = useDelayedFlag(busy);
+  // Zuletzt gewählte Quelle, damit „Erneut versuchen“ sie noch einmal öffnet.
+  const [lastOpen, setLastOpen] = useState<(() => void) | null>(null);
+  const open = (fn: () => void) => {
+    setLastOpen(() => fn);
+    setPickOpen(false);
+    fn();
+  };
+  // Ohne Beispielliste hilft nur, sie neu zu laden; sonst die zuletzt gewählte Quelle erneut öffnen.
+  const retry = examples.length === 0 ? () => void loadExamples() : lastOpen;
 
   useEffect(() => {
     void loadExamples();
@@ -68,10 +105,7 @@ export function ModelStep() {
           <UnstyledButton
             key={ex.id}
             disabled={busy}
-            onClick={() => {
-              setPickOpen(false);
-              void openExample(ex.path);
-            }}
+            onClick={() => open(() => void openExample(ex.path))}
             data-testid={`example-${ex.id}`}
             style={{ opacity: busy ? 0.6 : 1 }}
           >
@@ -89,10 +123,12 @@ export function ModelStep() {
           </UnstyledButton>
         ))}
         {showPicker ? (
-          <FileButton accept=".ifc" onChange={(f) => {
-              setPickOpen(false);
-              if (f) void openFile(f);
-            }}>
+          <FileButton
+            accept=".ifc"
+            onChange={(f) => {
+              if (f) open(() => void openFile(f));
+            }}
+          >
             {(props) => (
               <Button {...props} variant="light" disabled={busy} data-testid="upload-ifc">
                 Eigene IFC-Datei hochladen
@@ -100,11 +136,22 @@ export function ModelStep() {
             )}
           </FileButton>
         ) : null}
-        {busy ? <Loader size="sm" data-testid="project-loading" /> : null}
-        {error ? <ErrorNote message={error} detail={detail} testid="project-error" /> : null}
+        {error ? <ErrorNote message={error} detail={detail} testid="project-error" retry={retry && !busy ? { onClick: retry } : undefined} /> : null}
+        {runError ? <ErrorNote message={runError} detail={runErrorDetail} testid="run-error" /> : null}
       </Stack>
 
-      {project ? (
+      {showLoading ? (
+        <ModelLoading name={busyName} />
+      ) : project === null && !error ? (
+        <EmptyState
+          icon={<CubeIcon size={26} />}
+          title="Noch keine Wände"
+          text="Nach dem Öffnen stehen hier die Wände mit Maßen und Eignung. Die Auswahl ist mit der 3D-Ansicht verbunden."
+          testid="model-empty"
+        />
+      ) : null}
+
+      {project && !showLoading ? (
         <Stack gap="xs" data-testid="wall-list">
           <Group justify="space-between">
             <Text size="sm" fw={600} data-testid="project-name">

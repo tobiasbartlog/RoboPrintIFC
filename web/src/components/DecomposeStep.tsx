@@ -1,10 +1,11 @@
 import { Badge, Button, Group, Paper, Progress, Stack, Text } from '@mantine/core';
 import { useMemo } from 'react';
 import { clock, linkLabel, obstacleLabel } from '../player/labels';
+import { paramProblems } from '../state/paramChecks';
 import { groupOf, groupParts } from '../state/partGroups';
 import { isJobRunning } from '../state/store';
 import { useAppStore, useSteps } from '../state/storeContext';
-import { ErrorNote, Reason, StaleBanner } from './common';
+import { ErrorNote, Reason } from './common';
 import { GroupMembers } from './GroupMembers';
 import { ModuleProgress, ModuleRaster, RunStats } from './ModuleRaster';
 import { LayerPreview } from './LayerPreview';
@@ -14,6 +15,7 @@ import { PatternChoice } from './PatternChoice';
 import { stageLabel } from '../state/moduleView';
 import { decomposeSummary } from '../state/stepSummary';
 import { ArrowRightIcon, PlayIcon } from './icons';
+import { StaleBanner } from './StaleBanner';
 import { StepLayout } from './StepLayout';
 
 const num = (n: number) => n.toLocaleString('de-DE');
@@ -29,7 +31,9 @@ export function DecomposeStep() {
   const setStep = useAppStore((s) => s.setStep);
   const partId = useAppStore((s) => s.partId);
   const selectPart = useAppStore((s) => s.selectPart);
-  const { status, blocked } = useSteps();
+  const { status, blocked, block } = useSteps();
+  const params = useAppStore((s) => s.params);
+  const problems = useMemo(() => paramProblems(params), [params]);
   const parts = run?.summary.parts;
   const groups = useMemo(() => groupParts(parts ?? []), [parts]);
   const shownRep = groupOf(groups, partId)?.rep.part_id ?? null;
@@ -37,7 +41,14 @@ export function DecomposeStep() {
   const stale = status.decompose === 'veraltet';
   const reason = running
     ? 'Die Rechnung läuft bereits.'
-    : (blocked('decompose') ?? (wallId === null ? 'Erst im Schritt Modell eine Wand wählen.' : null));
+    : (blocked('decompose') ??
+      (wallId === null
+        ? 'Erst im Schritt Modell eine Wand wählen.'
+        : problems.length
+          ? `Erst die Druckeinstellungen korrigieren: ${problems.map((p) => p.label).join(', ')}.`
+          : null));
+  // Weg zum Schritt, in dem das Fehlende zu erledigen ist (nicht bei laufender Rechnung).
+  const reasonGoto = running ? null : (block('decompose')?.target ?? (wallId === null ? 'model' : null));
   const pct = Math.round((job.state?.progress ?? 0) * 100);
   const hasFreshRun = status.decompose === 'aktuell';
   const cancelled = job.state?.state === 'cancelled';
@@ -71,7 +82,7 @@ export function DecomposeStep() {
           </Button>
         ) : null}
       </Group>
-      <Reason text={reason} testid="start-job-reason" />
+      <Reason text={reason} testid="start-job-reason" goto={reasonGoto} />
       {reason === null && run === null ? (
         <Text size="xs" c="dimmed" ta="center" data-testid="start-job-hint">
           Rechnet im Hintergrund und lässt sich abbrechen.
@@ -86,11 +97,21 @@ export function DecomposeStep() {
     stale,
     direct: run?.basis.direct === true,
     blocked: reason,
+    failed: !running && job.error !== null,
     parts: run?.summary.parts ?? null,
   });
 
   return (
     <StepLayout testid="step-decompose-panel" title="Zerlegen & prüfen" status={summary} footer={footer}>
+      {/* Fehler der letzten Rechnung zuerst: Wer über „Details“ hierher kommt, sieht ihn ohne Scrollen. */}
+      {job.error ? (
+        <ErrorNote
+          message={job.error}
+          detail={job.errorDetail}
+          testid="job-error"
+          retry={running || reason !== null ? undefined : { label: 'Erneut starten', onClick: () => void start() }}
+        />
+      ) : null}
       <Text size="sm" data-testid="decompose-wall">
         Wand: {wallName ?? (run?.basis.direct ? 'keine (Lauf direkt geöffnet)' : 'noch keine gewählt')}
       </Text>
@@ -122,8 +143,7 @@ export function DecomposeStep() {
         </Paper>
       ) : null}
 
-      {job.error ? <ErrorNote message={job.error} detail={job.errorDetail} testid="job-error" /> : null}
-      <StaleBanner show={stale} />
+      <StaleBanner />
 
       {run ? (
         <Stack gap="xs" data-testid="part-list" data-stale={stale}>

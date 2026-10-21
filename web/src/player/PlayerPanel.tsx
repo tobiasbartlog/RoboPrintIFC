@@ -1,6 +1,7 @@
 import { ActionIcon, Badge, Group, Loader, Paper, Select, Slider, Stack, Table, Text } from '@mantine/core';
 import { ErrorNote } from '../components/common';
 import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from '../components/icons';
+import { useDelayedFlag } from '../components/timing';
 import { useAppStore } from '../state/storeContext';
 import { duration, sampleAt } from './clock';
 import { CollisionList } from './CollisionList';
@@ -27,6 +28,9 @@ export function PlayerPanel() {
   const scrub = useAppStore((s) => s.scrub);
   const selectCollision = useAppStore((s) => s.selectCollision);
   const partId = useAppStore((s) => s.partId);
+  const runId = useAppStore((s) => s.run?.runId ?? null);
+  const loadPlayback = useAppStore((s) => s.loadPlayback);
+  const showLoading = useDelayedFlag(loading);
 
   const tr = pb && pb.partId === partId ? pb.trajectory : null;
 
@@ -37,14 +41,28 @@ export function PlayerPanel() {
           Wiedergabe
         </Text>
         {error ? (
-          <ErrorNote message={error} detail={errorDetail} testid="player-error" />
-        ) : (
-          <Group gap="xs">
-            {loading ? <Loader size="xs" /> : null}
-            <Text size="sm" c="dimmed">
-              {loading ? 'Bahn wird geladen …' : 'Erst ein Teil wählen.'}
-            </Text>
+          <ErrorNote
+            message={error}
+            detail={errorDetail}
+            testid="player-error"
+            retry={runId && partId ? { onClick: () => void loadPlayback(runId, partId) } : undefined}
+          />
+        ) : loading ? (
+          // Unter 0,3 s bleibt die Zeile leer; die Szene zeigt dann groß, was lädt.
+          <Group gap="xs" mih={22}>
+            {showLoading ? (
+              <>
+                <Loader size="xs" />
+                <Text size="sm" c="dimmed">
+                  Bahn wird geladen …
+                </Text>
+              </>
+            ) : null}
           </Group>
+        ) : (
+          <Text size="sm" c="dimmed">
+            Erst ein Teil wählen.
+          </Text>
         )}
       </Paper>
     );

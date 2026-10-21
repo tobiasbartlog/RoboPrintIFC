@@ -3,7 +3,7 @@
  * Modus `fixture`: das Fixture unverändert (Teil P01 ist dort "nicht machbar").
  * Modus `ok`: dasselbe Fixture, aber alle Teile machbar (Glückspfad).
  */
-import type { Example, JobState, ProjectInfo, Summary, WallEntry } from '../contracts';
+import type { Example, Health, JobState, ProjectInfo, Summary, WallEntry } from '../contracts';
 import type { ApiPort, ProjectSource } from './apiPort';
 import { fakePartPatternLayer, fakePartPatternReport } from './fakePartPattern';
 
@@ -80,6 +80,8 @@ export function createFakeApi(opts: FakeOptions = {}): ApiPort {
   }
 
   return {
+    // Der Fake ist immer erreichbar und antwortet ohne Verzögerung (kein Startbildschirm im Fake-Betrieb).
+    health: async (): Promise<Health> => ({ status: 'ok', version: 'fake', versions: {} }),
     async listExamples(): Promise<Example[]> {
       await wait();
       return [

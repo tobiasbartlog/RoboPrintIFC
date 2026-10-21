@@ -3,7 +3,7 @@ import type { StepId } from '../state/stepper';
 import { useAppStore } from '../state/storeContext';
 import type { View } from '../state/viewContext';
 import { MoonIcon, PatternIcon, Svg, SunIcon } from './icons';
-import { JobBar } from './JobBar';
+import { JobPill } from './JobPill';
 import { StepNav } from './StepNav';
 
 /** Höhe der Kopfzeile in px; die Hauptfläche rechnet damit. */
@@ -26,14 +26,14 @@ function ColorSchemeToggle() {
 }
 
 /** Bildmarke: gedruckte Schichten auf der Primärfarbe. */
-function Logo() {
+export function Logo({ size = 28 }: { size?: number }) {
   return (
     <Box
       aria-hidden
       style={{
-        width: 28,
-        height: 28,
-        borderRadius: 7,
+        width: size,
+        height: size,
+        borderRadius: size / 4,
         flexShrink: 0,
         display: 'grid',
         placeItems: 'center',
@@ -41,7 +41,7 @@ function Logo() {
         color: 'var(--mantine-primary-color-contrast)',
       }}
     >
-      <Svg size={20} strokeWidth={2.2}>
+      <Svg size={Math.round(size * 0.7)} strokeWidth={2.2}>
         <path d="M5 8h14M5 12h14M5 16h14" />
       </Svg>
     </Box>
@@ -56,8 +56,8 @@ function Logo() {
 export function AppHeader({ view, onView, onStep }: { view: View; onView: (v: View) => void; onStep: (step: StepId) => void }) {
   const step = useAppStore((s) => s.step);
   const inPattern = view === 'pattern';
-  // In „Zerlegen & prüfen“ steht der Fortschritt groß im Schritt selbst; die Job-Leiste gilt den anderen Ansichten.
-  const showJob = inPattern || step !== 'decompose';
+  // In „Zerlegen & prüfen“ steht der Fortschritt groß im Schritt selbst; die Pille gilt den anderen Ansichten.
+  const hideRunning = !inPattern && step === 'decompose';
   return (
     <Group h="100%" px="md" gap="md" wrap="nowrap">
       <Group gap={10} wrap="nowrap" style={{ flexShrink: 0 }}>
@@ -68,7 +68,7 @@ export function AppHeader({ view, onView, onStep }: { view: View; onView: (v: Vi
       </Group>
       <StepNav current={inPattern ? null : step} onSelect={onStep} />
       <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-        {showJob ? <JobBar /> : null}
+        <JobPill hideRunning={hideRunning} onOpen={() => onStep('decompose')} />
         <Button
           variant={inPattern ? 'filled' : 'default'}
           leftSection={<PatternIcon />}

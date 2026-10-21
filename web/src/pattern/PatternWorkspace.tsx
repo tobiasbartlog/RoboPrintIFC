@@ -1,8 +1,9 @@
-import { Alert, Badge, Box, Button, Group, Loader, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Box, Group, Loader, Paper, Progress, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import type { PatternPreview } from '../contracts';
 import { ErrorNote } from '../components/common';
 import { ArrowRightIcon, EndMarkIcon, StartMarkIcon } from '../components/icons';
+import { useDelayedFlag } from '../components/timing';
 import { usePatternStore } from '../state/patternContext';
 import { contactStyle, duration, LAYER_CHANGE_LABEL, length, mm, num, percent, RULE_TITLE, seconds, segmentStyle, spacingSummary } from '../state/patterns';
 import { PatternSvg } from './PatternSvg';
@@ -67,13 +68,15 @@ function Legend({ preview }: { preview: PatternPreview }) {
   );
 }
 
-function Stat({ id, label, value, hint, color }: { id: string; label: string; value: string; hint?: string; color?: string }) {
+/** Kennzahl; `dim`: Die Vorschau rechnet neu, der alte Wert bleibt gedämpft stehen. */
+function Stat({ id, label, value, hint, color, dim = false }: { id: string; label: string; value: string; hint?: string; color?: string; dim?: boolean }) {
   return (
-    <Paper withBorder p="xs" data-testid={`pat-stat-${id}`}>
+    <Paper withBorder p="xs" data-testid={`pat-stat-${id}`} data-dim={dim}>
       <Text size="xs" c="dimmed">
         {label}
       </Text>
-      <Text fw={700} size="md" c={color}>
+      {/* „dimmed“ (Grau 7) ist für Fließtext kontrastreich und hebt sich von Schwarz kaum ab; der alte Wert verblasst deshalb sichtbar, nur solange gerechnet wird. */}
+      <Text fw={700} size="md" c={dim ? undefined : color} style={{ fontVariantNumeric: 'tabular-nums', opacity: dim ? 0.45 : 1, transition: 'opacity 150ms' }}>
         {value}
       </Text>
       {hint ? (
@@ -97,7 +100,7 @@ function largestCell(preview: PatternPreview): { area: number; span: number } {
  * Infokacheln über der Vorschau, beim Scrollen immer sichtbar: Füllgrad, Wandberührung (nur bei
  * Mustern, die sie melden), Druckzeit, Material, Musterregeln. Farbe nur für den aktuellen Stand.
  */
-function KeyStats({ preview, stale }: { preview: PatternPreview; stale: boolean }) {
+function KeyStats({ preview, stale, dim }: { preview: PatternPreview; stale: boolean; dim: boolean }) {
   const target = usePatternStore((s) => s.fillTarget);
   const m = preview.metrics;
   // `?? null`: Ein Server älteren Stands liefert die Felder nicht, die Kacheln zeigen dann „–“
@@ -118,7 +121,7 @@ function KeyStats({ preview, stale }: { preview: PatternPreview; stale: boolean 
   return (
     <Box data-testid="pattern-key-stats" style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--mantine-color-body)', paddingBottom: 4 }}>
       <SimpleGrid cols={{ base: 2, sm: 3, lg: gap ? 5 : 4 }} spacing="xs">
-        <Stat id="fill" label="Füllgrad" value={percent(fill)} hint={fillHint || undefined} />
+        <Stat id="fill" label="Füllgrad" value={percent(fill)} hint={fillHint || undefined} dim={dim} />
         {gap ? (
           <Stat
             id="wall"
@@ -126,23 +129,25 @@ function KeyStats({ preview, stale }: { preview: PatternPreview; stale: boolean 
             value={touching ? 'berührt' : `Spalt ${mm(Math.max(...gap), 1)}`}
             hint={touching ? 'äußere Schleifen an beiden Endkappen' : `links ${mm(gap[0], 1)}, rechts ${mm(gap[1], 1)}`}
             color={tone(touching ? 'green' : 'orange')}
+            dim={dim}
           />
         ) : null}
-        <Stat id="time" label="Druckzeit je Schicht" value={seconds(m.print_time_s)} hint={`${duration(m.print_time_per_m_height_s)} je m Wandhöhe, ${num(m.v_print_mm_s, 0)} mm/s`} />
-        <Stat id="material" label="Material je Meter" value={`${num(m.material_l_per_m_layer, 2)} l`} hint={`je m Wand und Schicht, ${num(m.material_l_per_m2, 1)} l/m²`} />
+        <Stat id="time" label="Druckzeit je Schicht" value={seconds(m.print_time_s)} hint={`${duration(m.print_time_per_m_height_s)} je m Wandhöhe, ${num(m.v_print_mm_s, 0)} mm/s`} dim={dim} />
+        <Stat id="material" label="Material je Meter" value={`${num(m.material_l_per_m_layer, 2)} l`} hint={`je m Wand und Schicht, ${num(m.material_l_per_m2, 1)} l/m²`} dim={dim} />
         <Stat
           id="rules"
           label="Musterregeln M1–M7"
           value={errors ? `${errors} Fehler` : warnings ? `${warnings} ${warnings === 1 ? 'Warnung' : 'Warnungen'}` : 'eingehalten'}
           hint={errors && warnings ? `dazu ${warnings} ${warnings === 1 ? 'Warnung' : 'Warnungen'}` : stale ? 'Stand der letzten Vorschau' : undefined}
           color={tone(errors ? 'red' : warnings ? 'orange' : 'green')}
+          dim={dim}
         />
       </SimpleGrid>
     </Box>
   );
 }
 
-function Metrics({ preview }: { preview: PatternPreview }) {
+function Metrics({ preview, dim }: { preview: PatternPreview; dim: boolean }) {
   const m = preview.metrics;
   const w = Number(preview.params.bead_width_mm ?? 30);
   const byKind = new Map<string, { count: number; length_mm: number }>();
@@ -156,7 +161,7 @@ function Metrics({ preview }: { preview: PatternPreview }) {
   const lc = preview.layer_change;
   return (
     <SimpleGrid cols={{ base: 2, sm: 3, xl: 4 }} spacing="xs" data-testid="pattern-metrics">
-      <Stat id="length" label="Pfadlänge je Schicht" value={length(m.path_length_mm)} hint={`${m.strands} ${m.strands === 1 ? 'Strang' : 'Stränge'}`} />
+      <Stat dim={dim} id="length" label="Pfadlänge je Schicht" value={length(m.path_length_mm)} hint={`${m.strands} ${m.strands === 1 ? 'Strang' : 'Stränge'}`} />
       <Stat
         id="cells"
         label="Zellen"
@@ -169,11 +174,11 @@ function Metrics({ preview }: { preview: PatternPreview }) {
         value={`${m.contacts} · ${length(m.contact_length_mm)}`}
         hint={[...byKind.entries()].map(([k, v]) => `${v.count} × ${contactStyle(k).label} (${num(v.length_mm, 0)} mm)`).join(', ') || undefined}
       />
-      <Stat id="joints" label="Fugenabstand" value={spacingSummary(m.joint_spacing_mm)} />
-      <Stat id="straight" label="Längste gerade Außenstrecke" value={mm(m.longest_straight_outer_mm, 0)} hint="je kürzer, desto weniger Rissneigung" />
-      <Stat id="radius" label="Kleinster Radius" value={mm(m.min_radius_mm, 1)} hint={`Ziel ≥ w = ${num(w, 0)} mm`} />
-      <Stat id="clearance" label="Kleinster Strangabstand" value={mm(m.min_clearance_mm, 1)} />
-      <Stat id="coverage" label="Schalenabdeckung" value={`${num(m.shell_coverage * 100, 1)} %`} hint="Anteil des Schalenbereichs unter Raupen" />
+      <Stat dim={dim} id="joints" label="Fugenabstand" value={spacingSummary(m.joint_spacing_mm)} />
+      <Stat dim={dim} id="straight" label="Längste gerade Außenstrecke" value={mm(m.longest_straight_outer_mm, 0)} hint="je kürzer, desto weniger Rissneigung" />
+      <Stat dim={dim} id="radius" label="Kleinster Radius" value={mm(m.min_radius_mm, 1)} hint={`Ziel ≥ w = ${num(w, 0)} mm`} />
+      <Stat dim={dim} id="clearance" label="Kleinster Strangabstand" value={mm(m.min_clearance_mm, 1)} />
+      <Stat dim={dim} id="coverage" label="Schalenabdeckung" value={`${num(m.shell_coverage * 100, 1)} %`} hint="Anteil des Schalenbereichs unter Raupen" />
       <Stat
         id="layer-change"
         label="Schichtwechsel"
@@ -283,19 +288,24 @@ export function PatternWorkspace() {
   // Die Auswahl ist ein Index in die Verstoßliste; mit jeder neuen Vorschau zeigt er auf etwas anderes.
   useEffect(() => setSelected(null), [preview]);
   const inputError = errorStatus === 400 || errorStatus === 422;
+  // Ladeanzeige erst nach 0,3 s; bis dahin bleibt die alte Vorschau unverändert stehen. `pattern-busy` steht im
+  // DOM, solange gerechnet wird (Tests warten darauf), sichtbar wird es erst mit der Anzeige.
+  const showBusy = useDelayedFlag(busy);
+  const stale = showBusy || error !== null;
   return (
     <Box h="100%" style={{ overflowY: 'auto', overflowX: 'hidden', minWidth: 0 }} data-testid="pattern-workspace" aria-busy={busy}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap">
           <Title order={3}>Muster</Title>
           {busy ? (
-            <Group gap={6} data-testid="pattern-busy">
+            <Group gap={6} data-testid="pattern-busy" data-visible={showBusy} role="status" style={{ display: showBusy ? 'flex' : 'none' }}>
               <Loader size="xs" />
-              <Text size="xs" c="dimmed">
-                rechnet …
+              <Text size="xs" c="var(--mantine-color-blue-text)">
+                rechnet neu, alte Werte bleiben stehen …
               </Text>
             </Group>
-          ) : preview ? (
+          ) : null}
+          {preview && !showBusy ? (
             <Text size="xs" c="dimmed" data-testid="pattern-timing">
               Vorschau in {num(preview.timing_ms.api ?? preview.timing_ms.total, 0)} ms
             </Text>
@@ -303,10 +313,12 @@ export function PatternWorkspace() {
         </Group>
         {catalogError ? (
           <Stack gap={4}>
-            <ErrorNote message="Der Musterkatalog konnte nicht geladen werden. Ist der Server gestartet? Danach „Katalog neu laden“." detail={catalogError} testid="pattern-catalog-error" />
-            <Button size="xs" variant="default" w="fit-content" onClick={() => void loadCatalog()} data-testid="pattern-catalog-retry">
-              Katalog neu laden
-            </Button>
+            <ErrorNote
+              message="Der Musterkatalog konnte nicht geladen werden. Ist der Server gestartet?"
+              detail={catalogError}
+              testid="pattern-catalog-error"
+              retry={{ label: 'Katalog neu laden', onClick: () => void loadCatalog(), testid: 'pattern-catalog-retry' }}
+            />
           </Stack>
         ) : null}
         {error && inputError ? (
@@ -325,10 +337,8 @@ export function PatternWorkspace() {
               message={`Der Server hat keine Vorschau geliefert. Ist er gestartet?${preview ? ' Angezeigt bleibt die letzte gültige Vorschau.' : ''}`}
               detail={error}
               testid="pattern-server-error"
+              retry={{ label: 'Vorschau neu anfordern', onClick: refresh, testid: 'pattern-retry' }}
             />
-            <Button size="xs" variant="default" w="fit-content" onClick={refresh} data-testid="pattern-retry">
-              Vorschau neu anfordern
-            </Button>
           </Stack>
         ) : null}
         {preview ? (
@@ -350,15 +360,16 @@ export function PatternWorkspace() {
                 </Stack>
               </Alert>
             ) : null}
-            <KeyStats preview={preview} stale={busy || error !== null} />
-            <Paper withBorder p="xs" style={{ opacity: busy || error ? 0.7 : 1 }}>
+            <KeyStats preview={preview} stale={stale} dim={showBusy} />
+            <Paper withBorder p="xs" pos="relative" style={{ opacity: showBusy ? 0.55 : error ? 0.7 : 1, overflow: 'hidden' }}>
+              {showBusy ? <Progress value={100} animated striped size={3} radius={0} aria-label="Vorschau rechnet" style={{ position: 'absolute', top: 0, left: 0, right: 0 }} /> : null}
               <PatternSvg preview={preview} selectedViolation={selected} />
             </Paper>
             <Legend preview={preview} />
             <FitInfo preview={preview} />
             <Title order={5}>Weitere Kennzahlen</Title>
-            <Metrics preview={preview} />
-            <Violations preview={preview} selected={selected} onSelect={setSelected} stale={busy || error !== null} />
+            <Metrics preview={preview} dim={showBusy} />
+            <Violations preview={preview} selected={selected} onSelect={setSelected} stale={stale} />
           </>
         ) : !error && !catalogError ? (
           <Text c="dimmed" data-testid="pattern-loading">

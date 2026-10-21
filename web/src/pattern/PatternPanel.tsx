@@ -2,10 +2,12 @@ import { Accordion, ActionIcon, Box, Button, Group, NumberInput, SegmentedContro
 import { useMemo, useState } from 'react';
 import type { PatternParamSpec } from '../contracts';
 import { ErrorNote, Reason } from '../components/common';
-import { ResetIcon } from '../components/icons';
+import { CheckIcon, ResetIcon } from '../components/icons';
+import { notify } from '../components/notify';
+import { useFlash } from '../components/timing';
 import { usePatternStore, usePatternStoreApi } from '../state/patternContext';
 import { CHOICE_LABEL, effectiveValue, inRange, num, outlineOfBox, patternInfo, WALL_CONTACT_PARAM, type PatternValue } from '../state/patterns';
-import { choiceFromBuilder } from '../state/patternChoice';
+import { choiceFromBuilder, choiceLabel } from '../state/patternChoice';
 import { useAppStore, useAppStoreApi } from '../state/storeContext';
 import { useSetView } from '../state/viewContext';
 import { FillSection } from './FillSection';
@@ -278,11 +280,14 @@ function ExportSection() {
   const api = usePatternStoreApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const saved = useFlash();
   return (
     <Stack gap="xs">
       <Button
         size="xs"
-        variant="default"
+        variant={saved.active ? 'light' : 'default'}
+        color={saved.active ? 'green' : undefined}
+        leftSection={saved.active ? <CheckIcon size={12} /> : undefined}
         loading={busy}
         onClick={async () => {
           setBusy(true);
@@ -296,6 +301,7 @@ function ExportSection() {
             a.click();
             // Erst nach dem Start des Downloads freigeben (sofortiges Freigeben bricht ihn in Firefox ab).
             setTimeout(() => URL.revokeObjectURL(url), 1000);
+            saved.flash();
           } catch (e) {
             setError(e instanceof Error ? e.message : String(e));
           } finally {
@@ -304,7 +310,7 @@ function ExportSection() {
         }}
         data-testid="pattern-export-svg"
       >
-        Als SVG exportieren
+        {saved.active ? 'SVG gespeichert' : 'Als SVG exportieren'}
       </Button>
       {error ? <ErrorNote message="Der SVG-Export hat nicht geklappt." detail={error} testid="pattern-export-error" /> : null}
     </Stack>
@@ -326,9 +332,20 @@ function UseForRun() {
         onClick={() => {
           const ps = patternStore.getState();
           const app = store.getState();
-          app.replacePatternChoice(choiceFromBuilder(ps.catalog, ps.pattern, ps.presetId, ps.params));
+          const before = app.patternChoice;
+          const choice = choiceFromBuilder(ps.catalog, ps.pattern, ps.presetId, ps.params);
+          app.replacePatternChoice(choice);
           app.setStep(hasWall ? 'decompose' : 'model');
           setView('flow');
+          // Die Ansicht wechselt; die Bestätigung kommt deshalb als Meldung, mit Rückweg.
+          // Name wie in der Werkstatt gewählt („Schalen ohne Infill“ statt „Kein Muster“), bei Vorlagen deren Name
+          const label = choice.pattern_preset ? choiceLabel(choice, ps.catalog) : (ps.catalog?.patterns.find((x) => x.name === ps.pattern)?.label ?? choiceLabel(choice, ps.catalog));
+          notify({
+            kind: 'info',
+            title: `Muster „${label}“ für den nächsten Lauf übernommen`,
+            action: { label: 'Rückgängig', onClick: () => store.getState().replacePatternChoice(before) },
+            testid: 'toast-pattern-used',
+          });
         }}
         data-testid="pattern-use-for-run"
       >

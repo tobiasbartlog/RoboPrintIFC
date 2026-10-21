@@ -2,6 +2,8 @@ import { Button, Group, Paper, SegmentedControl, Select, Stack, Text } from '@ma
 import { useState } from 'react';
 import type { PointsFrame } from '../state/apiPort';
 import { useAppStore } from '../state/storeContext';
+import { CheckIcon } from './icons';
+import { useFlash } from './timing';
 
 const FRAMES: { value: PointsFrame; label: string; note: string }[] = [
   { value: 'L', label: 'Wand', note: 'Lage in der Wand, Ursprung an der Wandecke. Alle Module zusammen ergeben die Wand.' },
@@ -18,6 +20,8 @@ export function PointsExport() {
   const scriptUrl = useAppStore((s) => s.grasshopperScriptUrl);
   const [frame, setFrame] = useState<PointsFrame>('L');
   const [part, setPart] = useState(ALL);
+  // Der Browser lädt direkt von der API; die Bestätigung sagt, dass der Download angestoßen ist.
+  const started = useFlash();
   if (!run) return null;
 
   const parts = run.summary.parts.map((p) => p.part_id);
@@ -63,11 +67,31 @@ export function PointsExport() {
           data-testid="points-part"
         />
         <Group gap="xs">
-          <Button component="a" href={csvUrl(frame, partId)} download size="compact-sm" variant="default" data-testid="points-download">
-            CSV herunterladen
+          <Button
+            component="a"
+            href={csvUrl(frame, partId)}
+            download
+            size="compact-sm"
+            variant={started.active === 'csv' ? 'light' : 'default'}
+            color={started.active === 'csv' ? 'green' : undefined}
+            leftSection={started.active === 'csv' ? <CheckIcon size={12} /> : undefined}
+            onClick={() => started.flash('csv')}
+            data-testid="points-download"
+          >
+            {started.active === 'csv' ? 'Download gestartet' : 'CSV herunterladen'}
           </Button>
-          <Button component="a" href={scriptUrl()} download size="compact-sm" variant="subtle" data-testid="points-script">
-            Grasshopper-Skript
+          <Button
+            component="a"
+            href={scriptUrl()}
+            download
+            size="compact-sm"
+            variant={started.active === 'script' ? 'light' : 'subtle'}
+            color={started.active === 'script' ? 'green' : undefined}
+            leftSection={started.active === 'script' ? <CheckIcon size={12} /> : undefined}
+            onClick={() => started.flash('script')}
+            data-testid="points-script"
+          >
+            {started.active === 'script' ? 'Download gestartet' : 'Grasshopper-Skript'}
           </Button>
         </Group>
       </Stack>

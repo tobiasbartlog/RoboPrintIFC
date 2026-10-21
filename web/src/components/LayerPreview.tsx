@@ -4,6 +4,8 @@ import type { PartLayerPath, PartPatternLayer } from '../contracts';
 import { num, segmentStyle } from '../state/patterns';
 import { useAppStore } from '../state/storeContext';
 import { ErrorNote } from './common';
+import { ChevronIcon } from './icons';
+import { useDelayedFlag } from './timing';
 
 /** Pfeile entlang eines Segments: etwa alle `ARROW_EVERY_MM`, mindestens einer. */
 const ARROW_EVERY_MM = 120;
@@ -160,6 +162,9 @@ export function LayerPreview({ partId }: { partId: string }) {
   const [data, setData] = useState<PartPatternLayer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Erneut versuchen: derselbe Ladeaufruf noch einmal
+  const [attempt, setAttempt] = useState(0);
+  const showBusy = useDelayedFlag(busy);
   const svgId = useId();
 
   // Anderes Teil oder anderer Lauf: wieder bei Schicht 1 anfangen.
@@ -181,7 +186,7 @@ export function LayerPreview({ partId }: { partId: string }) {
     return () => {
       alive = false;
     };
-  }, [loadLayer, partId, layer, runId]);
+  }, [loadLayer, partId, layer, runId, attempt]);
 
   const total = data?.n_layers ?? nLayers;
   const last = Math.max(0, total - 1);
@@ -195,7 +200,7 @@ export function LayerPreview({ partId }: { partId: string }) {
             Schichtvorschau {partId}
           </Text>
           <Group gap={4} wrap="nowrap">
-            {busy ? <Loader size="xs" /> : null}
+            {showBusy ? <Loader size="xs" /> : null}
             <Text size="xs" c="dimmed" data-testid="layer-label">
               Schicht {shown + 1} von {total || '–'}
               {data ? ` · z = ${num(data.z_mm, 0)} mm` : ''}
@@ -205,7 +210,7 @@ export function LayerPreview({ partId }: { partId: string }) {
         {total > 1 ? (
           <Group gap="xs" wrap="nowrap">
             <ActionIcon variant="default" size="sm" aria-label="Vorige Schicht" disabled={shown <= 0} onClick={() => setLayer(shown - 1)} data-testid="layer-prev">
-              ‹
+              <ChevronIcon size={14} direction="left" />
             </ActionIcon>
             <Slider
               style={{ flex: 1 }}
@@ -220,12 +225,17 @@ export function LayerPreview({ partId }: { partId: string }) {
               data-testid="layer-slider"
             />
             <ActionIcon variant="default" size="sm" aria-label="Nächste Schicht" disabled={shown >= last} onClick={() => setLayer(shown + 1)} data-testid="layer-next">
-              ›
+              <ChevronIcon size={14} direction="right" />
             </ActionIcon>
           </Group>
         ) : null}
         {error ? (
-          <ErrorNote message="Die Schicht konnte nicht geladen werden. Lauf neu rechnen oder die Verbindung prüfen." detail={error} testid="layer-error" />
+          <ErrorNote
+            message="Die Schicht konnte nicht geladen werden. Lauf neu rechnen oder die Verbindung prüfen."
+            detail={error}
+            testid="layer-error"
+            retry={{ onClick: () => setAttempt((a) => a + 1) }}
+          />
         ) : null}
         {data ? (
           <>

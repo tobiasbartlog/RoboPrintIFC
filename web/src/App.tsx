@@ -1,9 +1,13 @@
 import { AppShell, Box, Button, MantineProvider, Text } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader, HEADER_HEIGHT } from './components/AppHeader';
 import { DecomposeStep } from './components/DecomposeStep';
 import { ExportStep } from './components/ExportStep';
 import { ArrowLeftIcon } from './components/icons';
+import { JobNotifier } from './components/JobNotifier';
+import { SceneLoading } from './components/SceneLoading';
+import { ConnectionGate } from './components/StartScreen';
 import { SceneLegend } from './components/SceneLegend';
 import { ModelStep } from './components/ModelStep';
 import { SimulationStep } from './components/SimulationStep';
@@ -151,6 +155,7 @@ function Shell({ initialView }: { initialView: View }) {
         <AppShell.Header>
           <AppHeader view={view} onView={setView} onStep={openStep} />
         </AppShell.Header>
+        <JobNotifier view={view} onOpenStep={openStep} />
         <AppShell.Main>
           <Box h={`calc(100vh - ${HEADER_HEIGHT}px - 2 * var(--mantine-spacing-md))`} style={{ minWidth: 0, position: 'relative' }}>
             {view === 'pattern' ? (
@@ -161,6 +166,7 @@ function Shell({ initialView }: { initialView: View }) {
                 <WallPreviewLayer />
                 <SceneEmptyHint />
                 <SceneLegend />
+                <SceneLoading />
               </>
             )}
           </Box>
@@ -185,9 +191,13 @@ export function App({ api, store, patternApi, patternStore, initialView }: { api
   );
   return (
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="light">
+      {/* Unten rechts, aber links neben der Seitenleiste: Meldungen verdecken nie deren Fuß mit der Hauptaktion. */}
+      <Notifications position="bottom-right" containerWidth={400} style={{ right: 'calc(var(--app-shell-aside-offset, 0px) + var(--mantine-spacing-md))' }} />
       <StoreProvider store={s}>
         <PatternStoreProvider store={ps}>
-          <Shell initialView={initialView ?? viewFromSearch(window.location.search)} />
+          <ConnectionGate>
+            <Shell initialView={initialView ?? viewFromSearch(window.location.search)} />
+          </ConnectionGate>
         </PatternStoreProvider>
       </StoreProvider>
     </MantineProvider>

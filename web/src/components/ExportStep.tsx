@@ -2,11 +2,14 @@ import { Alert, Badge, Box, Button, Code, Group, List, Paper, Stack, Text } from
 import { useState } from 'react';
 import { exportSummary } from '../state/stepSummary';
 import { useAppStore, useSteps } from '../state/storeContext';
-import { ErrorNote, StaleBanner } from './common';
+import { CopyButton, EmptyState, ErrorNote, GotoStep } from './common';
+import { StaleBanner } from './StaleBanner';
 import { ExportAll, type Dialect } from './ExportAll';
+import { CheckIcon, CubeIcon } from './icons';
 import { PointsExport } from './PointsExport';
 import { saveText } from './saveFile';
 import { StepLayout } from './StepLayout';
+import { useFlash } from './timing';
 
 /** Lädt die DRL-Datei über den ApiPort des Stores (ein Pfad für Anzeige und Download). */
 export function ExportStep() {
@@ -19,6 +22,10 @@ export function ExportStep() {
   const [preview, setPreview] = useState<{ key: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
+  // Letzte Aktion (Vorschau oder Download), damit „Erneut versuchen“ genau sie wiederholt.
+  const [lastAction, setLastAction] = useState<(() => void) | null>(null);
+  // Bestätigung am Knopf: „gespeichert“ für 2 s
+  const saved = useFlash();
 
   async function fetchDrl(partId: string, d: Dialect): Promise<string | null> {
     if (!run) return null;
@@ -33,15 +40,33 @@ export function ExportStep() {
   }
 
   async function show(partId: string, d: Dialect) {
+    setLastAction(() => () => void show(partId, d));
     const text = await fetchDrl(partId, d);
     if (text !== null) setPreview({ key: `${partId}-${d}`, text });
   }
   async function save(partId: string, d: Dialect) {
+    setLastAction(() => () => void save(partId, d));
     const text = await fetchDrl(partId, d);
-    if (text !== null) saveText(`${run?.summary.scenario_id ?? 'lauf'}_${partId}.${d}.drl`, text);
+    if (text === null) return;
+    saveText(`${run?.summary.scenario_id ?? 'lauf'}_${partId}.${d}.drl`, text);
+    saved.flash(`${partId}-${d}`);
   }
 
   const headerLines = preview?.text.split('\n').filter((l) => l.startsWith('#')) ?? [];
+
+  if (!run) {
+    return (
+      <StepLayout testid="step-export-panel" title="Export" status={exportSummary(null, false)}>
+        <EmptyState
+          icon={<CubeIcon size={26} />}
+          title="Noch keine Programme"
+          text="Die DRL-Programme entstehen beim Zerlegen und Prüfen, je Modul eines."
+          action={<GotoStep step="decompose" button testid="export-empty-goto" />}
+          testid="export-empty"
+        />
+      </StepLayout>
+    );
+  }
 
   return (
     <StepLayout
@@ -50,7 +75,7 @@ export function ExportStep() {
       status={exportSummary(run?.summary.parts ?? null, stale)}
       footer={<ExportAll dialect={dialect} />}
     >
-      <StaleBanner show={stale} />
+      <StaleBanner />
       <Alert color="orange" title="Vor dem ersten Druck" data-testid="export-dry-run-note">
         Trockenlauf mit reduzierter Geschwindigkeit vor dem ersten Druck.
       </Alert>
@@ -78,33 +103,42 @@ export function ExportStep() {
                 </Text>
               ) : null}
               <Group gap="xs">
-                {(['v2', 'v3'] as const).map((d) => (
-                  <Group key={d} gap={4}>
-                    <Button
-                      size="compact-sm"
-                      variant={ok && d === dialect ? 'filled' : 'default'}
-                      onClick={() => void save(p.part_id, d)}
-                      data-testid={`download-${p.part_id}-${d}`}
-                    >
-                      DRL {d} herunterladen
-                    </Button>
-                    <Button size="compact-sm" variant="subtle" onClick={() => void show(p.part_id, d)} data-testid={`view-${p.part_id}-${d}`}>
-                      Vorschau
-                    </Button>
-                  </Group>
-                ))}
+                {(['v2', 'v3'] as const).map((d) => {
+                  const done = saved.active === `${p.part_id}-${d}`;
+                  return (
+                    <Group key={d} gap={4}>
+                      <Button
+                        size="compact-sm"
+                        variant={done ? 'light' : ok && d === dialect ? 'filled' : 'default'}
+                        color={done ? 'green' : undefined}
+                        leftSection={done ? <CheckIcon size={12} /> : undefined}
+                        onClick={() => void save(p.part_id, d)}
+                        data-testid={`download-${p.part_id}-${d}`}
+                        data-saved={done}
+                      >
+                        {done ? `DRL ${d} gespeichert` : `DRL ${d} herunterladen`}
+                      </Button>
+                      <Button size="compact-sm" variant="subtle" onClick={() => void show(p.part_id, d)} data-testid={`view-${p.part_id}-${d}`}>
+                        Vorschau
+                      </Button>
+                    </Group>
+                  );
+                })}
               </Group>
             </Paper>
           );
         })}
       </Stack>
-      {error ? <ErrorNote message={error} detail={detail} testid="export-error" /> : null}
+      {error ? <ErrorNote message={error} detail={detail} testid="export-error" retry={lastAction ? { onClick: lastAction } : undefined} /> : null}
 
       {preview ? (
         <Stack gap={4}>
-          <Text size="sm" fw={600}>
-            Vorschau {preview.key.replace(/-(v\d)$/, ' (Dialekt $1)')}
-          </Text>
+          <Group justify="space-between" wrap="nowrap">
+            <Text size="sm" fw={600}>
+              Vorschau {preview.key.replace(/-(v\d)$/, ' (Dialekt $1)')}
+            </Text>
+            <CopyButton text={preview.text} testid="drl-copy" />
+          </Group>
           {/* Eigener Scrollkasten in beide Richtungen; das Seitenpanel läuft nicht seitlich über. */}
           <Box style={{ maxHeight: 240, overflow: 'auto', maxWidth: '100%' }}>
             <Code block data-testid="drl-preview" style={{ whiteSpace: 'pre', width: 'max-content', minWidth: '100%' }}>

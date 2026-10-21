@@ -3,6 +3,7 @@ import type { ApiPort } from '../state/apiPort';
 import * as client from './client';
 
 export const realApi: ApiPort = {
+  health: () => client.getHealth(),
   listExamples: () => client.listExamples(),
   async createProject(source) {
     const created =

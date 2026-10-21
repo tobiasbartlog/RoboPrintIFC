@@ -38,7 +38,7 @@ describe('Stepper-Logik', () => {
 
   it('Kopfzeile: Kurzgrund sichtbar, ganzer Satz als Tooltip, gleich dem Sperrgrund', () => {
     const b = stepBlock('export', base);
-    expect(b).toEqual({ short: 'erst zerlegen', full: stepBlockedReason('export', base) });
+    expect(b).toEqual({ short: 'erst zerlegen', full: stepBlockedReason('export', base), target: 'decompose' });
     expect(stepLine('export', 'fehlt', b)).toEqual({ text: 'fehlt: erst zerlegen', title: 'Erst zerlegen & prüfen.', tone: 'missing' });
     expect(stepLine('decompose', 'fehlt', stepBlock('decompose', { ...base, projectId: 'p' }))).toMatchObject({ text: 'fehlt: erst Wand' });
     expect(stepLine('model', 'fehlt', null)).toMatchObject({ text: 'fehlt', tone: 'missing' });
@@ -49,6 +49,20 @@ describe('Stepper-Logik', () => {
     expect(stepLine('export', 'veraltet', null)).toMatchObject({ text: 'veraltet', tone: 'stale' });
     expect(stepLine('decompose', 'veraltet', null, 0.484)).toMatchObject({ text: 'rechnet · 48 %', tone: 'busy' });
     expect(stepLine('simulation', 'fehlt', stepBlock('simulation', base), 0.5).tone).toBe('missing');
+  });
+
+  it('Sperre nennt den Schritt, in dem das Fehlende zu erledigen ist', () => {
+    expect(stepBlock('decompose', base)?.target).toBe('model');
+    expect(stepBlock('decompose', { ...base, projectId: 'p' })?.target).toBe('model');
+    expect(stepBlock('simulation', base)?.target).toBe('decompose');
+  });
+
+  it('Basis eines Laufs behält Einstellungen und Musterwahl (Kopie, nicht Verweis)', () => {
+    const params = { ...DEFAULT_PARAMS };
+    const b = makeBasis('p', 'w', params);
+    params.v_print_mm_s = 999;
+    expect(b.params?.v_print_mm_s).toBe(100);
+    expect(b.pattern?.infill_pattern).toBe('none');
   });
 
   it('nextStep', () => {

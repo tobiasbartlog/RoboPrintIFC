@@ -6,6 +6,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Example, JobState, PartArtifact, PartPatternLayer, PartPatternReport, ProjectInfo, Summary, TrajectorySummary } from '../contracts';
 import type { ApiPort, PointsFrame, WallFrame } from './apiPort';
+import { doneOutcome, type JobOutcome } from './jobOutcome';
 import { createPlaybackSlice, type PlaybackSlice } from './playback';
 import { DEFAULT_PARAMS, type ParamValue, type ParamValues } from './params';
 import { DEFAULT_PATTERN, jobPatternParams, type PatternChoice } from './patternChoice';
@@ -27,13 +28,24 @@ export interface JobSlice {
   errorDetail: string | null;
 }
 
+/** Erreichbarkeit des Rechenkerns beim Start: noch unbekannt, erreichbar, nicht erreichbar. */
+export type Connection = 'unknown' | 'ok' | 'down';
+
 export interface AppState extends PlaybackSlice {
+  // Verbindung zum Rechenkern (Startprüfung)
+  connection: Connection;
+  /** Eine Prüfung läuft gerade (auch beim erneuten Versuch, während `connection` noch `down` ist). */
+  connectionBusy: boolean;
+  connectionError: string | null;
+  checkConnection: () => Promise<void>;
   // step
   step: StepId;
   setStep: (s: StepId) => void;
   // project
   examples: Example[];
   projectBusy: boolean;
+  /** Was gerade geöffnet wird (Beispielname oder Dateiname), für die Ladeanzeige. */
+  projectBusyName: string | null;
   projectError: string | null;
   projectErrorDetail: string | null;
   project: ProjectInfo | null;
@@ -55,6 +67,10 @@ export interface AppState extends PlaybackSlice {
   setParam: (key: string, value: ParamValue) => void;
   resetParam: (key: string) => void;
   resetParams: () => void;
+  /** Ersetzt alle Einstellungen (Rückgängig nach „Alle zurücksetzen“). */
+  replaceParams: (values: ParamValues) => void;
+  /** Stellt Wand, Einstellungen und Musterwahl des letzten Laufs wieder her („Änderungen zurücknehmen“). */
+  revertToRun: () => void;
   // Musterwahl für den Lauf (Standard: kein Muster)
   patternChoice: PatternChoice;
   setPatternChoice: (patch: Partial<PatternChoice>) => void;
@@ -65,6 +81,10 @@ export interface AppState extends PlaybackSlice {
   job: JobSlice;
   startJob: () => Promise<void>;
   cancelJob: () => Promise<void>;
+  /** Ausgang der letzten Rechnung (genau einer je Job), für Kopfzeile und Meldungen. */
+  jobOutcome: JobOutcome | null;
+  /** Ausgang gesehen: Die Kopfzeile zeigt ihn nicht mehr. */
+  dismissJobOutcome: () => void;
   // run
   run: RunData | null;
   /** Lädt eine Datei des aktuellen Laufs als Text (DRL-Export). */
@@ -95,6 +115,8 @@ export interface AppState extends PlaybackSlice {
 
 export interface StoreOptions {
   pollMs?: number;
+  /** Höchstdauer der Startprüfung (ms), danach gilt der Rechenkern als nicht erreichbar. */
+  healthTimeoutMs?: number;
 }
 
 const EMPTY_JOB: JobSlice = { jobId: null, state: null, error: null, errorDetail: null };
@@ -107,8 +129,22 @@ export type WallView = 'raster' | 'haus';
 
 export type AppStore = StoreApi<AppState>;
 
+/** `p` oder ein Fehler nach `ms`; der Zeitgeber wird in jedem Fall aufgeräumt. */
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Keine Antwort nach ${Math.round(ms / 1000)} s`)), ms);
+  });
+  try {
+    return await Promise.race([p, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore {
   const pollMs = opts.pollMs ?? 400;
+  const healthTimeoutMs = opts.healthTimeoutMs ?? 8000;
   let jobToken = 0;
   const layerCache = new Map<string, Promise<PartPatternLayer>>();
 
@@ -116,14 +152,16 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
     const playback = createPlaybackSlice(set, get, api);
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    async function openProject(load: () => Promise<ProjectInfo>) {
-      set({ projectBusy: true, projectError: null, projectErrorDetail: null });
+    async function openProject(load: () => Promise<ProjectInfo>, name: string) {
+      set({ projectBusy: true, projectBusyName: name, projectError: null, projectErrorDetail: null });
       try {
         const project = await load();
         jobToken++;
         set({
           project,
           projectBusy: false,
+          projectBusyName: null,
+          jobOutcome: null,
           wallId: null,
           run: null,
           partId: null,
@@ -136,6 +174,7 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
       } catch (e) {
         set({
           projectBusy: false,
+          projectBusyName: null,
           projectError: 'Das Modell konnte nicht geöffnet werden. Anderes Beispiel oder eine andere IFC-Datei versuchen.',
           projectErrorDetail: errText(e),
         });
@@ -155,11 +194,26 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
     }
 
     return {
+      connection: 'unknown',
+      connectionBusy: false,
+      connectionError: null,
+      checkConnection: async () => {
+        if (get().connectionBusy) return;
+        set({ connectionBusy: true });
+        try {
+          await withTimeout(api.health(), healthTimeoutMs);
+          set({ connection: 'ok', connectionBusy: false, connectionError: null });
+        } catch (e) {
+          set({ connection: 'down', connectionBusy: false, connectionError: errText(e) });
+        }
+      },
+
       step: 'model',
       setStep: (step) => set({ step }),
 
       examples: [],
       projectBusy: false,
+      projectBusyName: null,
       projectError: null,
       projectErrorDetail: null,
       project: null,
@@ -173,8 +227,9 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
           });
         }
       },
-      openExample: (path) => openProject(async () => api.createProject({ examplePath: path })),
-      openFile: (file) => openProject(async () => api.createProject({ file })),
+      openExample: (path) =>
+        openProject(async () => api.createProject({ examplePath: path }), get().examples.find((e) => e.path === path)?.name ?? path),
+      openFile: (file) => openProject(async () => api.createProject({ file }), file.name),
 
       wallId: null,
       selectWall: (wallId) => set({ wallId }),
@@ -187,6 +242,13 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
       setParam: (key, value) => set((s) => ({ params: { ...s.params, [key]: value } })),
       resetParam: (key) => set((s) => ({ params: { ...s.params, [key]: DEFAULT_PARAMS[key] as ParamValue } })),
       resetParams: () => set({ params: { ...DEFAULT_PARAMS } }),
+      replaceParams: (values) => set({ params: { ...values } }),
+      revertToRun: () => {
+        const { run, project } = get();
+        const b = run?.basis;
+        if (!b || b.direct || !b.params || b.projectId !== project?.project_id) return;
+        set({ params: { ...b.params }, patternChoice: { ...(b.pattern ?? DEFAULT_PATTERN) }, wallId: b.wallId });
+      },
       patternChoice: { ...DEFAULT_PATTERN },
       setPatternChoice: (patch) => set((s) => ({ patternChoice: { ...s.patternChoice, ...patch } })),
       replacePatternChoice: (patternChoice) => set({ patternChoice: { ...patternChoice } }),
@@ -199,7 +261,8 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
         if (job.state && (job.state.state === 'queued' || job.state.state === 'running')) return;
         const token = ++jobToken;
         const basis = makeBasis(project.project_id, wallId, params, patternChoice);
-        set({ job: { ...EMPTY_JOB, state: { state: 'queued', progress: 0, stage: null, message: null, run_id: null } } });
+        set({ jobOutcome: null, job: { ...EMPTY_JOB, state: { state: 'queued', progress: 0, stage: null, message: null, run_id: null } } });
+        const fail = (message: string, detail: string | null): JobOutcome => ({ seq: token, kind: 'failed', message, detail });
         try {
           const jobId = await api.startJob(project.project_id, {
             wall_id: wallId,
@@ -218,38 +281,32 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
               const run = await loadRunData(st.run_id, basis);
               if (token !== jobToken) return;
               const first = run.summary.parts[0]?.part_id ?? null;
-              set({ run, partId: first, t: 0, playback: null });
+              set({ run, partId: first, t: 0, playback: null, jobOutcome: doneOutcome(token, run.summary.parts) });
               if (first) void get().loadPlayback(run.runId, first);
               return;
             }
             if (st.state === 'failed') {
-              set((s) => ({
-                job: {
-                  ...s.job,
-                  error: 'Die Rechnung ist fehlgeschlagen. Wand oder Parameter ändern und erneut starten.',
-                  errorDetail: st.message,
-                },
-              }));
+              const error = 'Die Rechnung ist fehlgeschlagen. Wand oder Parameter ändern und erneut starten.';
+              set((s) => ({ job: { ...s.job, error, errorDetail: st.message }, jobOutcome: fail(error, st.message) }));
               return;
             }
-            if (st.state === 'cancelled') return;
+            if (st.state === 'cancelled') {
+              set({ jobOutcome: { seq: token, kind: 'cancelled' } });
+              return;
+            }
           }
         } catch (e) {
           if (token !== jobToken) return;
           // 422: Die API lehnt Parameter oder Musterwahl schon beim Anlegen ab; die Verbindung ist in Ordnung.
           const rejected = (e as { status?: unknown } | null)?.status === 422;
-          set((s) => ({
-            job: {
-              ...s.job,
-              state: null,
-              error: rejected
-                ? 'Die Einstellungen wurden abgelehnt. Druckmuster oder Parameter ändern und erneut starten.'
-                : 'Die Rechnung konnte nicht gestartet oder verfolgt werden. Verbindung prüfen und erneut versuchen.',
-              errorDetail: errText(e),
-            },
-          }));
+          const error = rejected
+            ? 'Die Einstellungen wurden abgelehnt. Druckmuster oder Parameter ändern und erneut starten.'
+            : 'Die Rechnung konnte nicht gestartet oder verfolgt werden. Verbindung prüfen und erneut versuchen.';
+          set((s) => ({ job: { ...s.job, state: null, error, errorDetail: errText(e) }, jobOutcome: fail(error, errText(e)) }));
         }
       },
+      jobOutcome: null,
+      dismissJobOutcome: () => set((s) => (s.jobOutcome && !s.jobOutcome.dismissed ? { jobOutcome: { ...s.jobOutcome, dismissed: true } } : s)),
       cancelJob: async () => {
         const { job } = get();
         if (!job.jobId) return;
@@ -302,7 +359,7 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
           const run = await loadRunData(runId, { projectId: '', wallId: '', paramsKey: '', direct: true });
           const ids = run.summary.parts.map((p) => p.part_id);
           const chosen = partId && ids.includes(partId) ? partId : (ids[0] ?? null);
-          set({ run, partId: chosen, t: 0, playback: null, step: 'simulation', job: EMPTY_JOB });
+          set({ run, partId: chosen, t: 0, playback: null, step: 'simulation', job: EMPTY_JOB, jobOutcome: null });
           if (chosen) await get().loadPlayback(runId, chosen);
         } catch (e) {
           set({

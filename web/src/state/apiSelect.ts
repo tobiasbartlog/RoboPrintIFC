@@ -19,6 +19,7 @@ function unavailable(): ApiPort {
     throw new Error('Der Server ist nicht angebunden (kein echter API-Client registriert).');
   };
   return {
+    health: fail,
     listExamples: fail,
     createProject: fail,
     getProject: fail,

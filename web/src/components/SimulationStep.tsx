@@ -3,10 +3,11 @@ import { useMemo } from 'react';
 import { PlayerPanel } from '../player/PlayerPanel';
 import { groupOf, groupParts } from '../state/partGroups';
 import { useAppStore, useSteps } from '../state/storeContext';
-import { ErrorNote, StaleBanner } from './common';
+import { EmptyState, ErrorNote, GotoStep } from './common';
+import { StaleBanner } from './StaleBanner';
 import { simulationSummary } from '../state/stepSummary';
 import { GroupMembers } from './GroupMembers';
-import { ArrowRightIcon } from './icons';
+import { ArrowRightIcon, CubeIcon } from './icons';
 import { StepLayout } from './StepLayout';
 
 export function SimulationStep() {
@@ -30,9 +31,25 @@ export function SimulationStep() {
     </Button>
   );
 
+  if (!run) {
+    // Leerzustand (z. B. Direkteinstieg mit unbekanntem Lauf): was fehlt und wohin es geht.
+    return (
+      <StepLayout testid="step-simulation-panel" title="Simulation" status="Noch kein Ergebnis.">
+        {runError ? <ErrorNote message={runError} detail={runErrorDetail} testid="run-error" /> : null}
+        <EmptyState
+          icon={<CubeIcon size={26} />}
+          title="Noch nichts zum Abspielen"
+          text="Die Simulation braucht ein Ergebnis aus „Zerlegen & prüfen“."
+          action={<GotoStep step="decompose" button testid="sim-empty-goto" />}
+          testid="sim-empty"
+        />
+      </StepLayout>
+    );
+  }
+
   return (
     <StepLayout testid="step-simulation-panel" title="Simulation" status={summary} footer={footer}>
-      <StaleBanner show={stale} />
+      <StaleBanner />
       {runError ? <ErrorNote message={runError} detail={runErrorDetail} testid="run-error" /> : null}
       {direct ? (
         <Text size="sm" data-testid="direct-run">

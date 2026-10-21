@@ -52,6 +52,7 @@ describe('Statuszeilen der Seitenleisten', () => {
     expect(decomposeSummary({ ...base, blocked: 'Erst eine Wand wählen.' })).toBe('Erst eine Wand wählen.');
     expect(decomposeSummary({ ...base, cancelled: true })).toMatch(/^Abgebrochen/);
     expect(decomposeSummary(base)).toMatch(/^Bereit/);
+    expect(decomposeSummary({ ...base, parts, failed: true })).toMatch(/^Die letzte Rechnung ist fehlgeschlagen/);
   });
 
   it('Simulation: Befund aus den Bahnkennzahlen', () => {

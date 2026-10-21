@@ -1041,3 +1041,94 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
 - Offen: G6 im nächsten Cloud-verify (lokal fehlen `runs/verify/S1`, `S3`). Die Job-Leiste wird in Paket 1b zur
   Job-Pille; der Fortschritt „Rechnet“ zieht in einem späteren Paket in die Hauptfläche, StaleBanner und
   Dialektwahl ebenso. Die Wandliste zeigt Projektname und Wandzahl noch doppelt (Kopfsatz und Liste).
+
+### 2026-10-21 16:20 Viewer-UX: Rückmeldungen und Ladezustände (Paket 1b)
+- Auftrag: Paket 1b des freigegebenen UX-Redesigns, Vorlage die Artboards „Rückmeldungen“ und „Ladezustände“.
+  Baut auf 1a auf (Kopfzeile, StepLayout, Icons). Einzige neue Abhängigkeit: `@mantine/notifications` 7.17.8
+  (exakt; bringt `@mantine/store` und `react-transition-group` mit).
+- **Meldungen unten rechts** (`components/notify.tsx`): eine Regel für alle. Erfolg und Hinweis schließen nach 5 s,
+  Warnung nach 8 s, Fehler bleiben; jede Meldung hat einen nächsten Handgriff, Fehler „Erneut starten“ und den
+  Rohtext nur unter „Details anzeigen“. Sie stehen links neben der Seitenleiste (`--app-shell-aside-offset`), damit
+  sie nie deren Fuß mit der Hauptaktion verdecken. Meldungen gibt es nur für Ereignisse abseits des Handlungsorts:
+  Ende einer Rechnung (fertig → Erfolg „Prüfung fertig: x von n machbar“, mit Problemen → Warnung mit den Modulen,
+  fehlgeschlagen → Fehler, abgebrochen → Hinweis) und „Für Lauf übernehmen“ (die Ansicht wechselt; mit
+  „Rückgängig“). Steht man auf „Zerlegen & prüfen“, gibt es keine Meldung: Das Ergebnis steht dort, und kommt man
+  dorthin, schließt sich die Meldung zum Job.
+- **Genau eine Meldung je Job:** Der Store setzt je Job genau einen Ausgang (`jobOutcome`, `seq` = Jobnummer;
+  `state/jobOutcome.ts`). `subscribeJobOutcome` meldet nur Änderungen der `seq`, nie den Stand beim Abonnieren;
+  Neu-Rendern, erneutes Einhängen (StrictMode) und Wegklicken lösen nichts aus. Getestet am Store mit Fake-API und
+  an der Komponente (`JobFeedback.test.tsx`: neu eingehängt → keine zweite Meldung).
+- **Job-Pille in der Kopfzeile** (`components/JobPill.tsx`, ersetzt `JobBar.tsx`): läuft → Spinner, Stufe (ab
+  1408 px), schmaler Balken, Prozent, Abbrechen; Klick führt zu „Zerlegen & prüfen“. Fertig → „Fertig: x von n
+  machbar · Ergebnis ansehen“ (Orange bei Problemen), bis man sie anklickt oder wegklickt; fehlgeschlagen → Rot mit
+  „Details“ (führt zum Fehler im Schritt). Unter 1408 px nur die Kurzform, sonst kürzte die Kopfzeile bei 1280 px die
+  Schrittnamen (geprüft). Bildschirmleser hören Start und Ende über eine `aria-live`-Zeile, nicht jedes Prozent.
+  Testids `job-pill` (mit `data-state`, `data-tone`), `job-pill-open`, `-cancel`, `-dismiss`; `job-progress` und
+  `job-cancel` bleiben am Fortschritt im Schritt.
+- **Zeitregel** (`components/timing.ts`): `useDelayedFlag(busy, 300)` zeigt Ladezustände erst nach 0,3 s;
+  `useFlash` für kleine Bestätigungen am Element. Verwendet für Modell-Laden, Bahn-Laden (Szene und Wiedergabe),
+  Schichtvorschau und Musterwerkstatt.
+- **Start:** `ApiPort.health()` (echt `GET /api/health`, Fakes sofort). Die App erscheint nach der Antwort; dauert
+  sie > 0,3 s, ein ruhiger Startbildschirm „Rechenkern wird verbunden …“. Antwortet der Kern nicht (oder nach 8 s
+  nicht), die Seite „Rechenkern nicht erreichbar“ mit `scripts/dev.ps1`/`dev.sh`, „Erneut versuchen“ (zusätzlich
+  alle 5 s von selbst), „Mit Beispieldaten weiter“ (dieselbe Adresse mit `?fake=1`) und dem Rohfehler ausklappbar
+  (`components/StartScreen.tsx`). Robotermodell-Fortschritt gibt es beim Start nicht: Der Roboter lädt erst mit
+  einem Lauf. start.spec und g6.spec laden `/` gegen die echte API und warten ohnehin auf ihre Elemente.
+- **Modell:** Platzhalterzeilen, Stufentext und laufender Balken, solange das IFC gelesen wird (nach 0,3 s), dazu in
+  der 3D-Ansicht „Modell wird gelesen“ mit Dateiname (`components/SceneLoading.tsx`, in der Simulation „Bahn P01
+  wird geladen · n Bahnpunkte“). Leerzustand „Noch keine Wände“ ohne Projekt. Fehler beim Öffnen mit „Erneut
+  versuchen“ (öffnet die zuletzt gewählte Quelle; ohne Beispielliste lädt es diese neu). Behoben: Ein
+  Direkteinstieg mit unbekanntem Lauf zeigte seinen Fehler nur im nie erreichten Schritt Simulation; jetzt auch im
+  Modell.
+- **Musterwerkstatt:** Rechnet die Vorschau länger als 0,3 s, bleiben die alten Werte gedämpft stehen (Kacheln
+  verblassen, Vorschau halbtransparent mit Balken), oben „rechnet neu, alte Werte bleiben stehen …“.
+  `pattern-busy` steht weiter im DOM, solange gerechnet wird (die e2e-Specs warten darauf), sichtbar erst nach 0,3 s.
+- **Gemeinsame Bausteine** (`components/common.tsx`): `ErrorNote` mit Überschrift (erster Satz, was passiert ist;
+  `splitMessage` kennt Abkürzungen wie „z. B.“), Handlung, „Erneut versuchen“ und ausklappbarem Rohtext; verdrahtet
+  bei Job, Modell, Export, ZIP, Wiedergabe, Schichtvorschau, Musterkatalog und Mustervorschau (die Testids
+  `pattern-retry` und `pattern-catalog-retry` sitzen jetzt am Knopf in der Notiz). `Reason` mit Weg zum fehlenden
+  Schritt („Erst eine Wand wählen. Zum Modell“; `StepBlock.target` in `stepper.ts`). `EmptyState` für Simulation
+  und Export ohne Lauf. `CopyButton` („Kopiert“ 2 s) an der DRL-Vorschau.
+- **Veraltet** (`components/StaleBanner.tsx`, `state/staleDiff.ts`): Das Banner nennt, was sich seit der Rechnung
+  geändert hat („Druckgeschwindigkeit 100 → 120 mm/s“, „Wand: box → Wand 2“, „Muster: Kein Muster → Sinuswelle“,
+  höchstens vier, dann „und n weitere“), mit „Neu prüfen“ (startet und führt zu „Zerlegen & prüfen“; dort steht
+  es schon im Fuß und fehlt im Banner) und „Änderungen zurücknehmen“ (`revertToRun`: Wand, Einstellungen und Muster
+  des Laufs). Dafür speichert die Laufbasis jetzt Einstellungen und Musterwahl (`makeBasis`); vorher gab es nur den
+  Fingerabdruck. Der Musterkatalog ist optional (`usePatternStoreOptional`), damit Schritte auch ohne
+  Muster-Provider rendern (Tests).
+- **Bestätigungen am Element:** DRL-Download „DRL v2 gespeichert“, ZIP „Gespeichert: <Datei>“, CSV und Skript
+  „Download gestartet“, SVG „SVG gespeichert“, „Alle zurücksetzen“ → „n Einstellungen zurückgesetzt · Rückgängig“
+  (8 s oder bis zur nächsten Änderung; `replaceParams`).
+- **Prüfung am Feld** (`state/paramChecks.ts`, Artboard „Gesperrt und ungültig“): nur physikalisch Unmögliches
+  (Schichthöhe, Strangbreite, Geschwindigkeiten, Abtastung ≤ 0; Schalen < 1; Modul niedriger als eine Schicht;
+  leerer Werkzeugname). Pumpenspannung 0 V bleibt erlaubt (Trockenlauf). Meldung unter der Zeile („0 mm geht nicht.
+  Einen Wert über 0 mm eingeben.“), Feld rot mit `aria-invalid` und `aria-errormessage` (Mantine überschreibt
+  `aria-describedby`), „Zerlegen & prüfen“ gesperrt mit Grund. Alles Weitere entscheidet der Kern.
+- Kleinigkeiten: Schichtvorschau-Pfeile ‹ › als SVG-Chevrons (in 1a übersehen); die Statuszeile von „Zerlegen &
+  prüfen“ nennt eine fehlgeschlagene Rechnung, der Fehler steht oben im Inhalt statt unter den Einstellungen.
+- Tests: neu `timing.test.tsx`, `JobFeedback.test.tsx`, `common.test.tsx`, `StartScreen.test.tsx`,
+  `state/jobOutcome.test.ts`, `state/staleDiff.test.ts`, `state/paramChecks.test.ts`; erweitert `store.test.ts`
+  (Startprüfung, Zurücknehmen, Rückgängig, Ladename), `stepper.test.ts`, `stepSummary.test.ts`,
+  `ParamsPanel.test.tsx`. `PatternBuilder.test.tsx` wartet auf die Kopfzeile (die App erscheint nach der
+  Startprüfung, im Fake einen Takt später). Keine e2e-Spec geändert.
+- Prüfung lokal: web lint, typecheck grün; vitest 35 Dateien/247 Tests grün. e2e shell, params, player, scene,
+  start, muster, muster-ablauf, muster-fuellung (13) grün gegen Fake bzw. echte API. Einmal schlug muster-ablauf
+  „Gespeichertes Muster … an die echte API“ fehl (Job `failed` statt `cancelled`), danach 8/8 mit
+  `--repeat-each 2`; Ursache im Kern, siehe Offen. Sichtprüfung 1440 × 900 hell und dunkel, dazu 1280 × 800:
+  Startbildschirm, „nicht erreichbar“, Modell leer/lädt/Fehler, Pille läuft/fertig/Warnung/Fehler mit Meldungen,
+  veraltet in Schritt 2 und 3, ungültiger Wert, Rückgängig, Export-Bestätigungen, Musterwerkstatt rechnet, „Für Lauf
+  übernehmen“, Bahn lädt. Dabei behoben: Fehler war nach „Details“ nicht sichtbar, Fehlermeldung doppelt
+  („fehlgeschlagen“ in Titel und Text), Symbol mittig statt oben, „Muster „Kein Muster“ übernommen“, gedämpfte
+  Werte kaum von Schwarz zu unterscheiden, rote Pille kürzte bei 1280 px die Schrittnamen.
+- Offen: G6 im nächsten Cloud-verify (lokal fehlen `runs/verify/S1`, `S3`; gelesen: alle dort genutzten Testids
+  unverändert an ihren Elementen, keine neue Testid passt auf `download-*-v2` oder `view-*-v3`, die Startprüfung
+  liegt vor dem ersten Klick). Kern-Rennen in `core/src/roboprint/api_jobs.py`: `cancel()` beendet den Prozess und
+  wartet bis 5 s; fragt die Oberfläche (alle 400 ms) in dieser Zeit `state()` ab, sieht diese den toten Prozess bei
+  „running“ und schreibt „failed (Exit-Code -15)“, was nach „cancelled“ landen kann
+  (`runs/jobs/f20f2bb38e57/status.json`); nicht Teil dieses Pakets. Fortschrittskarte „Rechnet“ und Ergebnis ziehen
+  in einem späteren Paket in die Hauptfläche; die Meldungen stehen unten rechts der Hauptfläche und können dann den
+  Rand des Wiedergabe-Docks kurz überdecken. Lokal laufen API (127.0.0.1:8765) und Vite ([::1]:5173) aus
+  `scripts/dev.ps1` von 14:26 weiter (nicht angefasst). Einen verwaisten Vite dieser Paketfolge auf
+  127.0.0.1:5173 (15:10, Elternprozess weg) habe ich beendet; an ihm hing ein Firefox-Tab. Die App ist weiter
+  unter http://localhost:5173 erreichbar (Vite aus dev.ps1). Hinweis: `netstat` meldet hier „ABHÖREN“, ein
+  `grep LISTEN` findet nichts; so blieben diese Server bisher unbemerkt.

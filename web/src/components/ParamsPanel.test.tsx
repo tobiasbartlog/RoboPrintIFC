@@ -101,6 +101,33 @@ describe('ParamsPanel', () => {
     expect(screen.queryByTestId('spot-reset')).toBeNull();
   });
 
+  it('„Alle zurücksetzen“ bestätigt am Knopf und lässt sich rückgängig machen', () => {
+    const store = setup();
+    act(() => {
+      store.getState().setParam('v_print_mm_s', 120);
+      store.getState().setParam('shells', 3);
+    });
+    fireEvent.click(screen.getByTestId('params-reset-all'));
+    expect(store.getState().params.v_print_mm_s).toBe(100);
+    expect(screen.getByTestId('params-reset-done')).toHaveTextContent('2 Einstellungen zurückgesetzt');
+    fireEvent.click(screen.getByTestId('params-reset-undo'));
+    expect(store.getState().params).toMatchObject({ v_print_mm_s: 120, shells: 3 });
+    expect(screen.queryByTestId('params-reset-done')).toBeNull();
+    expect(screen.getByTestId('params-reset-all')).toBeInTheDocument();
+  });
+
+  it('ungültiger Wert: Meldung direkt am Feld, Feld als ungültig markiert', () => {
+    const store = setup();
+    fireEvent.click(screen.getByTestId('param-group-layer'));
+    act(() => store.getState().setParam('bead_width_mm', 0));
+    expect(screen.getByTestId('param-error-bead_width_mm')).toHaveTextContent('0 mm geht nicht. Einen Wert über 0 mm eingeben.');
+    const input = screen.getByTestId('param-bead_width_mm');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-errormessage', 'param-error-bead_width_mm');
+    act(() => store.getState().resetParam('bead_width_mm'));
+    expect(screen.queryByTestId('param-error-bead_width_mm')).toBeNull();
+  });
+
   it('findet den Druckplatz über die Suche und zeigt ihn einmal', () => {
     setup();
     fireEvent.change(screen.getByTestId('param-search'), { target: { value: 'druckplatz' } });

@@ -39,11 +39,15 @@ export interface DecomposeState {
   stale: boolean;
   direct: boolean;
   blocked: string | null;
+  /** Die letzte Rechnung ist fehlgeschlagen (Meldung steht im Schritt). */
+  failed?: boolean;
   parts: Pick<PartEntry, 'status'>[] | null;
 }
 
 export function decomposeSummary(s: DecomposeState): string {
   if (s.running) return `Rechnet: ${s.stage ?? 'wartet auf den Start'}.`;
+  // Vor dem alten Ergebnis: Die neue Rechnung ist gescheitert, der Grund steht oben im Schritt.
+  if (s.failed) return 'Die letzte Rechnung ist fehlgeschlagen. Der Grund steht unten, danach neu starten.';
   if (s.parts) {
     const ok = s.parts.filter((p) => p.status === 'machbar').length;
     const result = `${num(ok)} von ${num(s.parts.length)} ${s.parts.length === 1 ? 'Modul ist' : 'Modulen sind'} machbar.`;
@@ -77,4 +81,22 @@ export function exportSummary(parts: Pick<PartEntry, 'part_id' | 'status'>[] | n
     text += ` ${names} ${bad.length === 1 ? 'ist' : 'sind'} nicht machbar.`;
   }
   return stale ? `Veraltet: erst neu prüfen. ${text}` : text;
+}
+
+/** Abkürzungen, nach deren Punkt kein Satz endet („z. B.“, „ca.“, „Nr.“). */
+const ABBREV = /(?:^|[\s(])(?:\p{L}|ca|bzw|usw|vgl|ggf|evtl|inkl|Nr)\.$/u;
+
+/**
+ * Fehlermeldung in Überschrift und Handlung teilen: Der erste Satz sagt, was passiert ist („Das Modell konnte
+ * nicht geöffnet werden.“), der Rest, was zu tun ist. Nach Abkürzungen endet kein Satz.
+ */
+export function splitMessage(message: string): { title: string; text: string | null } {
+  const msg = message.trim();
+  for (const m of msg.matchAll(/[.!?](?=\s+\S)/g)) {
+    const end = (m.index ?? 0) + 1;
+    const head = msg.slice(0, end);
+    if (m[0] === '.' && ABBREV.test(head)) continue;
+    return { title: head, text: msg.slice(end).trim() };
+  }
+  return { title: msg, text: null };
 }

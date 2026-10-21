@@ -1,49 +1,171 @@
-import { Alert, Collapse, Text, UnstyledButton } from '@mantine/core';
-import { useState } from 'react';
-import type { StepStatus } from '../state/stepper';
+import { Alert, Anchor, Box, Button, Collapse, Group, Stack, Text, UnstyledButton } from '@mantine/core';
+import { useState, type ReactNode } from 'react';
+import { GOTO_LABEL, type StepId, type StepStatus } from '../state/stepper';
+import { splitMessage } from '../state/stepSummary';
+import { useAppStore } from '../state/storeContext';
+import { useSetView } from '../state/viewContext';
+import { AlertIcon, CheckIcon, CopyIcon } from './icons';
+import { useFlash } from './timing';
 
 /** Theme-Farbe je Schritt-Stand (Grün nur für „aktuell“); Schriftkontrast siehe `theme.ts`. */
 export const STATUS_COLOR: Record<StepStatus, string> = { aktuell: 'green', veraltet: 'orange', fehlt: 'gray' };
 
-/** Fehler in Nutzersprache, rohe Meldung ausklappbar. */
-export function ErrorNote({ message, detail, testid }: { message: string; detail?: string | null; testid: string }) {
+export interface RetryProps {
+  onClick: () => void;
+  label?: string;
+  /** Testkennung des Knopfs; Standard `<testid>-retry`. */
+  testid?: string;
+}
+
+/**
+ * Fehler in Nutzersprache: fett, was passiert ist; darunter, was zu tun ist; daneben „Erneut versuchen“, wenn das
+ * hilft. Die rohe Meldung (API, Server) liegt nur ausklappbar darunter. Ohne `title` gilt der erste Satz von
+ * `message` als Überschrift.
+ */
+export function ErrorNote({
+  message,
+  title,
+  detail,
+  testid,
+  retry,
+}: {
+  message: string;
+  title?: string;
+  detail?: string | null;
+  testid: string;
+  retry?: RetryProps;
+}) {
   const [open, setOpen] = useState(false);
+  const parts = title ? { title, text: message } : splitMessage(message);
   return (
-    <Alert color="red" title="Das hat nicht geklappt" data-testid={testid}>
-      <Text size="sm">{message}</Text>
-      {detail ? (
-        <>
-          <UnstyledButton onClick={() => setOpen((o) => !o)} data-testid={`${testid}-toggle`}>
-            <Text size="xs" c="dimmed" td="underline">
-              {open ? 'Details ausblenden' : 'Details anzeigen'}
-            </Text>
-          </UnstyledButton>
+    <Alert color="red" variant="light" icon={<AlertIcon size={20} />} data-testid={testid} styles={{ icon: { marginTop: 1 } }}>
+      <Stack gap={6}>
+        <Text size="sm" fw={700} c="var(--mantine-color-red-text)">
+          {parts.title}
+        </Text>{' '}
+        {parts.text ? <Text size="sm">{parts.text}</Text> : null}
+        {retry || detail ? (
+          <Group gap="sm" wrap="wrap">
+            {retry ? (
+              <Button size="compact-sm" variant="outline" color="red" onClick={retry.onClick} data-testid={retry.testid ?? `${testid}-retry`}>
+                {retry.label ?? 'Erneut versuchen'}
+              </Button>
+            ) : null}
+            {detail ? (
+              <UnstyledButton onClick={() => setOpen((o) => !o)} aria-expanded={open} data-testid={`${testid}-toggle`}>
+                <Text size="xs" c="dimmed" td="underline">
+                  {open ? 'Details ausblenden' : 'Details anzeigen'}
+                </Text>
+              </UnstyledButton>
+            ) : null}
+          </Group>
+        ) : null}
+        {detail ? (
           <Collapse in={open}>
-            <Text size="xs" ff="monospace" data-testid={`${testid}-detail`}>
+            <Box
+              component="pre"
+              m={0}
+              p={8}
+              fz="xs"
+              ff="monospace"
+              data-testid={`${testid}-detail`}
+              style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', borderRadius: 6, border: '1px solid var(--mantine-color-default-border)', background: 'var(--mantine-color-body)' }}
+            >
               {detail}
-            </Text>
+            </Box>
           </Collapse>
-        </>
-      ) : null}
+        ) : null}
+      </Stack>
     </Alert>
   );
 }
 
-/** Deaktivierter Knopf nennt seinen Grund sichtbar daneben. */
-export function Reason({ text, testid }: { text: string | null; testid: string }) {
+/**
+ * Weg zu einem Schritt, z. B. neben einem Sperrgrund („Erst eine Wand wählen. Zum Modell“) oder als Knopf in
+ * einem Leerzustand (`button`).
+ */
+export function GotoStep({ step, testid, button = false }: { step: StepId; testid: string; button?: boolean }) {
+  const setStep = useAppStore((s) => s.setStep);
+  const setView = useSetView();
+  const go = () => {
+    setView('flow');
+    setStep(step);
+  };
+  if (button) {
+    return (
+      <Button onClick={go} data-testid={testid}>
+        {GOTO_LABEL[step]}
+      </Button>
+    );
+  }
+  return (
+    <Anchor component="button" type="button" size="xs" fw={600} onClick={go} data-testid={testid}>
+      {GOTO_LABEL[step]}
+    </Anchor>
+  );
+}
+
+/**
+ * Deaktivierter Knopf nennt seinen Grund sichtbar daneben. `goto`: der Schritt, in dem das Fehlende zu
+ * erledigen ist; dann steht der Weg dorthin direkt hinter dem Grund.
+ */
+export function Reason({ text, testid, goto }: { text: string | null; testid: string; goto?: StepId | null }) {
   if (!text) return null;
   return (
     <Text size="xs" c="dimmed" data-testid={testid}>
       {text}
+      {goto ? (
+        <>
+          {' '}
+          <GotoStep step={goto} testid={`${testid}-goto`} />
+        </>
+      ) : null}
     </Text>
   );
 }
 
-export function StaleBanner({ show }: { show: boolean }) {
-  if (!show) return null;
+/** Leerzustand: sagt, was fehlt und wohin es geht. */
+export function EmptyState({ icon, title, text, action, testid }: { icon: ReactNode; title: string; text: string; action?: ReactNode; testid: string }) {
   return (
-    <Alert color="yellow" title="Veraltet" data-testid="stale-banner">
-      Wand oder Parameter wurden nach der letzten Rechnung geändert. Bitte neu zerlegen & prüfen.
-    </Alert>
+    <Stack align="center" gap={8} py="lg" ta="center" data-testid={testid}>
+      <Box
+        aria-hidden
+        style={{ width: 48, height: 48, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--mantine-color-default-hover)', color: 'var(--mantine-color-dimmed)' }}
+      >
+        {icon}
+      </Box>
+      <Text fw={700}>{title}</Text>
+      <Text size="sm" c="dimmed" maw={320}>
+        {text}
+      </Text>
+      {action}
+    </Stack>
+  );
+}
+
+/** Kopieren mit Bestätigung am Knopf („Kopiert“ für 2 s). */
+export function CopyButton({ text, testid, label = 'Kopieren' }: { text: string; testid: string; label?: string }) {
+  const { active, flash } = useFlash();
+  const done = active === 'ok';
+  const failed = active === 'fail';
+  return (
+    <Button
+      size="compact-xs"
+      variant={done ? 'light' : 'subtle'}
+      color={done ? 'green' : failed ? 'red' : undefined}
+      leftSection={done ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+      onClick={() => {
+        // Ohne sicheren Kontext fehlt `navigator.clipboard`; der Fehler landet dann in `catch`.
+        Promise.resolve()
+          .then(() => navigator.clipboard.writeText(text))
+          .then(() => flash('ok'))
+          .catch(() => flash('fail'));
+      }}
+      aria-live="polite"
+      data-testid={testid}
+      data-state={active ?? 'idle'}
+    >
+      {done ? 'Kopiert' : failed ? 'Kopieren nicht möglich' : label}
+    </Button>
   );
 }
