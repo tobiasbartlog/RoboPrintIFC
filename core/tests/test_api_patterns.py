@@ -13,7 +13,13 @@ from fastapi.testclient import TestClient
 from roboprint import patterns as pt
 from roboprint.api import create_app
 from roboprint.api_patterns import fit_results, slugify
-from roboprint.contracts import PatternCatalog, PatternPresetEntry, PatternPreview, PatternPreviewRequest
+from roboprint.contracts import (
+    PatternCatalog,
+    PatternPresetEntry,
+    PatternPreview,
+    PatternPreviewRequest,
+    PatternSolveResult,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 BOX = {"length_mm": 600, "thickness_mm": 200}
@@ -171,6 +177,42 @@ def test_preview_svg_post_and_get(client):
     assert client.get("/api/patterns/preview.svg", params={"params": "{kaputt"}).status_code == 422
     assert client.get("/api/patterns/preview.svg", params={"length_mm": 600}).status_code == 422
     assert client.get("/api/patterns/preview.svg", params={"pattern": "nix"}).status_code == 422
+
+
+# ----------------------------------------------------------------- Füllgrad
+
+
+def test_preview_reports_fill_and_wall_gap(client):
+    _, raw = preview(client, pattern="fugenwand", params={"field_length_mm": 200}, outline=BOX)
+    m = raw["metrics"]
+    assert 0 < m["fill_ratio"] < 1 and m["wall_gap_mm"] == [19.5, 19.5]
+    assert m["print_time_per_m_height_s"] == pytest.approx(m["print_time_s"] * 100, abs=1.0)
+    _, raw = preview(
+        client, pattern="fugenwand", params={"field_length_mm": 200, "wall_contact": True}, outline=BOX
+    )
+    assert raw["metrics"]["wall_gap_mm"] == [-1.0, -1.0]
+    _, raw = preview(client, pattern="schalen", outline=BOX)
+    assert raw["metrics"]["wall_gap_mm"] is None
+
+
+def test_catalog_names_fill_params(client):
+    cat = PatternCatalog.model_validate(client.get("/api/patterns").json())
+    info = {p.name: p for p in cat.patterns}
+    assert info["fugenwand"].fill_params[0] == "field_length_mm"
+    assert "wall_contact" in [s.name for s in info["fugenwand"].params]
+    assert info["topologie"].fill_params == []
+
+
+def test_solve_endpoint(client):
+    body = {"pattern": "zickzack", "params": {}, "outline": {"length_mm": 1000, "thickness_mm": 300}}
+    r = client.post("/api/patterns/solve", json={**body, "target_fill": 0.7})
+    assert r.status_code == 200, r.text
+    res = PatternSolveResult.model_validate(r.json())
+    assert res.reached and abs(res.fill_ratio - 0.7) <= 0.005
+    assert set(res.params) == {"wavelength_mm", "round_radius_mm"}
+    for bad in ({**body, "target_fill": 1.2}, {**body, "pattern": "schalen", "target_fill": 0.7}):
+        r = client.post("/api/patterns/solve", json=bad)
+        assert r.status_code == 422 and isinstance(r.json()["detail"], str), r.text
 
 
 # ----------------------------------------------------------------- Presets

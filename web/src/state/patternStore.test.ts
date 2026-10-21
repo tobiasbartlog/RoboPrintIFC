@@ -37,6 +37,39 @@ describe('patternStore', () => {
     }
   });
 
+  it('Ziel-Füllgrad: Suche mit aktueller Einstellung, Werte werden übernommen und neu gezeigt', async () => {
+    const api = createFakePatternApi();
+    const store = createPatternStore(api, { debounceMs: 0 });
+    await store.getState().loadCatalog();
+    store.getState().selectPattern('fugenwand');
+    store.getState().setParam('wall_contact', true);
+    store.getState().setFillTarget(70);
+    expect(await store.getState().solveFill()).toBe(true);
+    expect(api.solveRequests[0]).toMatchObject({ pattern: 'fugenwand', target_fill: 0.7, params: { wall_contact: true } });
+    // 0,4 + 60 / 200 = 0,7: Feldlänge 200 übernommen, Wandberührung bleibt
+    expect(store.getState().params).toEqual({ wall_contact: true, field_length_mm: 200 });
+    await vi.waitFor(() => expect(api.requests.at(-1)?.params).toEqual({ wall_contact: true, field_length_mm: 200 }));
+    expect(store.getState().solveResult?.reached).toBe(true);
+    // Neue Maße: Das Ergebnis gehört zur alten Einstellung und verfällt
+    store.getState().setOutline({ length_mm: 900 });
+    expect(store.getState().solveResult).toBeNull();
+  });
+
+  it('Ziel-Füllgrad: Fehler des Kerns landet in solveError, Regler bleiben', async () => {
+    const api = createFakePatternApi();
+    api.solveFill = async () => {
+      throw Object.assign(new Error('Ungültige Eingabe: Ziel'), { status: 422 });
+    };
+    const store = createPatternStore(api, { debounceMs: 0 });
+    await store.getState().loadCatalog();
+    store.getState().selectPattern('fugenwand');
+    store.getState().setFillTarget(50);
+    expect(await store.getState().solveFill()).toBe(false);
+    expect(store.getState().solveError).toContain('Ziel');
+    expect(store.getState().params).toEqual({});
+    expect(store.getState().solving).toBe(false);
+  });
+
   it('Mustertausch behält Kernregler und verwirft musterspezifische', async () => {
     const store = createPatternStore(createFakePatternApi(), { debounceMs: 0 });
     await store.getState().loadCatalog();

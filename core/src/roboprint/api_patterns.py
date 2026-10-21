@@ -5,6 +5,7 @@
 | GET | `/api/patterns` | Kernregler, alle Muster mit Reglern (ParamSpecs) und alle Presets |
 | POST | `/api/patterns/preview` | Vorschau einer Schicht (JSON); `?format=svg` liefert die SVG-Draufsicht |
 | GET | `/api/patterns/preview.svg` | SVG-Export über Query (`pattern`, `preset`, `params` als JSON, …) |
+| POST | `/api/patterns/solve` | Reglerwerte für einen Ziel-Füllgrad (`patterns.fill.solve_fill`) |
 | GET | `/api/patterns/presets` | alle Presets (mitgeliefert und eigene) |
 | GET | `/api/patterns/presets/{id}` | ein Preset |
 | POST | `/api/patterns/presets` | eigenes Preset speichern (überschreibt eine eigene Vorlage gleicher id) |
@@ -45,6 +46,8 @@ from .contracts.api import (
     PatternPresetEntry,
     PatternPreview,
     PatternPreviewRequest,
+    PatternSolveRequest,
+    PatternSolveResult,
 )
 
 PRESET_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -210,6 +213,18 @@ def run_preview(req: PatternPreviewRequest, store: PresetStore) -> dict[str, Any
     data["fit"] = fit_results(data["paths"])
     data["timing_ms"]["api"] = round((time.perf_counter() - t0) * 1e3, 1)
     return data
+
+
+def run_solve(req: PatternSolveRequest, store: PresetStore) -> dict[str, Any]:
+    """Ziel-Füllgrad wie `run_preview` aufgelöst (Preset, Muster, Regler, Querschnitt), gerechnet von
+    `patterns.solve_fill` (ValueError/KeyError bei falscher Eingabe)."""
+    from roboprint.patterns import solve_fill
+    from roboprint.patterns.checks import check_outline, check_spec
+
+    spec, outline = build_spec(req, store)
+    check_spec(spec)
+    check_outline(outline)
+    return solve_fill(spec, outline, req.target_fill, req.layer, knobs=req.knobs)
 
 
 def catalog(store: PresetStore) -> PatternCatalog:
@@ -396,6 +411,15 @@ def make_router(store: PresetStore) -> APIRouter:
         except ValueError as exc:
             raise _err(422, f"Ungültige Anfrage: {exc}") from exc
         return svg_response(preview_or_422(req), width_px)
+
+    @router.post("/api/patterns/solve")
+    def post_solve(body: PatternSolveRequest) -> PatternSolveResult:
+        try:
+            return PatternSolveResult.model_validate(run_solve(body, store))
+        except KeyError as exc:
+            raise _err(422, f"Unbekanntes Muster oder Preset: {exc.args[0] if exc.args else exc}") from exc
+        except (ValueError, TypeError) as exc:
+            raise _err(422, f"Ungültige Eingabe: {exc}") from exc
 
     @router.get("/api/patterns/presets")
     def list_presets() -> list[PatternPresetEntry]:

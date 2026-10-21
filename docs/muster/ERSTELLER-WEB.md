@@ -45,6 +45,35 @@ Strangabstand, Schichtwechsel. „An Modullänge anpassen“ erscheint als Kaste
 Modullänge“ mit Feldzahl und tatsächlicher Feldlänge, sobald ein Muster ein `fit_to_length`-
 Ergebnis in `meta` liefert; der Schalter dazu ist ein Bool-Regler des Musters.
 
+## Ausfüllung und Infokacheln (21.10.2026)
+
+Wunsch Tobias: Die äußeren Schleifen der Rautenkette sollen die Wand berühren, auch wenn danach
+andere Regler verstellt werden; der Füllgrad soll sich in % vorgeben lassen; Füllgrad und weitere
+Kennzahlen sollen beim Entwerfen immer sichtbar sein. Der Browser rechnet davon nichts.
+
+- **Infokacheln** über der Vorschau, beim Scrollen oben angeheftet: Füllgrad (Hohlraum, größte
+  Zelle, Ziel), Wandberührung (nur bei Mustern, die `metrics.wall_gap_mm` melden: „berührt“ grün
+  oder „Spalt … mm“ orange), Druckzeit je Schicht und je Meter Wandhöhe, Material je Meter,
+  Musterregeln M1–M7. Farbe nur für den aktuellen Stand (rechnet der Kern noch, bleibt sie weg).
+  Die übrigen Kennzahlen stehen unter „Weitere Kennzahlen“.
+- **Füllgrad** = Querschnittsfläche unter Raupen / Querschnittsfläche (Vereinigung der Raupen,
+  Überlappung einmal; `core/src/roboprint/patterns/fill.py`, `metrics.fill_ratio`).
+- **Kasten „Ausfüllung“** im Seitenpanel über „Für Lauf verwenden“:
+  - Umschaltknopf **„Wandberührung an/aus“** (`aria-pressed`) für Muster mit dem Bool-Regler
+    `wall_contact` (Fugenwand). Er setzt nur diesen Regler; die Berührung hält der Kern bei jeder
+    weiteren Änderung (`docs/muster/fugenwand.md`, Abschnitt „Wandberührung“). Der Regler steht nicht
+    noch einmal in der Reglerliste. Ist er aus, nennt der Hinweis den Spalt an den Enden.
+  - **Ziel-Füllgrad** (1 … 99 %) und „Parameter finden“: `POST /api/patterns/solve`
+    (`patterns.fill.solve_fill`) sucht über die Füllgrad-Regler des Musters (`PatternInfo.fill_params`,
+    grob vor fein; Fugenwand: Feldlänge, Knotenlänge, Spitzenlänge; Wellen: Wellenlänge, Radius bzw.
+    Plateau) eine gültige Einstellung (ohne Regelfehler, ohne Rückfall auf Schalen) mit ±0,5
+    Prozentpunkten. Die gefundenen Werte werden wie eigene Änderungen übernommen (fett,
+    zurücksetzbar), die Wandberührung bleibt. Nicht erreichbar: nächster Wert und der gefundene
+    Bereich. Hat das Ergebnis Warnungen, bietet „Variante ohne Warnungen übernehmen“ die beste
+    Einstellung ohne Warnungen an. Muster ohne Füllgrad-Regler: Knopf deaktiviert, Grund daneben.
+    Die Suche dauert 0,2 bis 6 s (Zeitbudget 6 s), Ergebnis verfällt bei neuem Muster, neuer Vorlage
+    oder neuen Maßen.
+
 ## Tests
 
 - `web/src/state/patterns.test.ts`, `patternStore.test.ts`, `pattern/PatternBuilder.test.tsx`
@@ -52,6 +81,11 @@ Ergebnis in `meta` liefert; der Schalter dazu ist ein Bool-Regler des Musters.
 - `web/e2e/muster.spec.ts` (Playwright gegen die echte API): Muster wählen, Regler ziehen,
   Vorschau ändert sich, Speichern, SVG-Export, kein Überlauf bei 1280 × 800. Screenshots
   `web/e2e/screenshots/muster*.png`.
+- `web/e2e/muster-fuellung.spec.ts` (echte API): Rautenkette 600 × 200, Spalt 19,5 mm, Wandberührung
+  an → „berührt“, Knotenlänge verstellt → bleibt, Ziel-Füllgrad suchen. Screenshots
+  `muster-wandberuehrung.png`, `muster-fuellgrad.png`.
+- Kern: `core/tests/test_patterns_fill.py`, `test_api_patterns.py` (Füllgrad, Wandspalt, Katalog,
+  `/api/patterns/solve`).
 
 ## Musterwahl im Ablauf (M4)
 

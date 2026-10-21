@@ -3,9 +3,9 @@
  * Querschnitt, entprellte Vorschau, Speichern. Rechnet nichts: Die Vorschau kommt vom Kern.
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { PatternCatalog, PatternPresetEntry, PatternPreview } from '../contracts';
+import type { PatternCatalog, PatternPresetEntry, PatternPreview, PatternSolveResult } from '../contracts';
 import type { PatternApi } from './patternApi';
-import { buildRequest, DEFAULT_OUTLINE, patternInfo, svgFileName, type OutlineState, type PatternValue, type PatternValues } from './patterns';
+import { buildRequest, buildSolveRequest, DEFAULT_OUTLINE, patternInfo, svgFileName, type OutlineState, type PatternValue, type PatternValues } from './patterns';
 
 export interface PatternState {
   catalog: PatternCatalog | null;
@@ -27,6 +27,13 @@ export interface PatternState {
   previewErrorStatus: number | null;
   saved: PatternPresetEntry | null;
   saveError: string | null;
+  /** Ziel-Füllgrad in Prozent (Eingabe), null = keins. */
+  fillTarget: number | null;
+  /** Der Kern sucht gerade Reglerwerte für den Ziel-Füllgrad. */
+  solving: boolean;
+  /** Ergebnis der letzten Suche; verfällt, sobald sich Muster, Vorlage oder Maße ändern. */
+  solveResult: PatternSolveResult | null;
+  solveError: string | null;
   loadCatalog: () => Promise<void>;
   selectPattern: (name: string) => void;
   selectPreset: (id: string) => void;
@@ -40,6 +47,11 @@ export interface PatternState {
   exportSvg: () => Promise<{ text: string; fileName: string }>;
   /** Vorschau sofort (ohne Entprellung) anfordern. */
   refresh: () => void;
+  setFillTarget: (pct: number | null) => void;
+  /** Reglerwerte für `fillTarget` vom Kern suchen lassen und übernehmen. */
+  solveFill: () => Promise<boolean>;
+  /** Die Variante ohne Warnungen aus dem letzten Suchergebnis übernehmen. */
+  applySolveAlternative: () => void;
 }
 
 export type PatternStore = StoreApi<PatternState>;
@@ -60,11 +72,23 @@ function errorStatus(e: unknown): number | null {
   return typeof s === 'number' ? s : null;
 }
 
+/** Reglerwerte aus einer Suche übernehmen; ein Wert gleich dem Standard ist keine Änderung (nicht fett). */
+function withValues(s: PatternState, values: Record<string, number>): PatternValues {
+  const specs = patternInfo(s.catalog, s.pattern)?.params ?? [];
+  const out: PatternValues = { ...s.params };
+  for (const [k, v] of Object.entries(values)) {
+    if (specs.find((p) => p.name === k)?.default === v) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+
 export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = {}): PatternStore {
   const debounceMs = opts.debounceMs ?? 120;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let controller: AbortController | null = null;
   let seq = 0;
+  let solveController: AbortController | null = null;
 
   const store: PatternStore = createStore<PatternState>((set, get) => {
     const run = () => {
@@ -92,6 +116,12 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
       set({ busy: true, saved: null });
       timer = setTimeout(run, debounceMs);
     };
+    /** Eine laufende Suche gilt für die alte Einstellung: abbrechen, Ergebnis verwerfen. */
+    const dropSolve = () => {
+      solveController?.abort();
+      solveController = null;
+      set({ solving: false, solveResult: null, solveError: null });
+    };
 
     return {
       catalog: null,
@@ -107,6 +137,10 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
       previewErrorStatus: null,
       saved: null,
       saveError: null,
+      fillTarget: null,
+      solving: false,
+      solveResult: null,
+      solveError: null,
       refresh: run,
       loadCatalog: async () => {
         set({ catalogError: null });
@@ -124,6 +158,7 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
         const core = new Set(get().catalog?.core_params.map((p) => p.name) ?? []);
         const keep = Object.fromEntries(Object.entries(get().params).filter(([k]) => core.has(k)));
         set({ pattern: name, presetId: null, params: keep });
+        dropSolve();
         schedule();
       },
       selectPreset: (id) => {
@@ -138,6 +173,7 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
           params,
           outline: o && 'length_mm' in o ? { length_mm: o.length_mm, thickness_mm: o.thickness_mm, source: 'free' } : get().outline,
         });
+        dropSolve();
         schedule();
       },
       setParam: (name, value) => {
@@ -156,6 +192,7 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
       },
       setOutline: (patch) => {
         set({ outline: { ...get().outline, ...patch } });
+        dropSolve();
         schedule();
       },
       setLayer: (layer) => {
@@ -187,6 +224,35 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
           set({ saveError: errorText(e), saved: null });
           return false;
         }
+      },
+      setFillTarget: (pct) => set({ fillTarget: pct }),
+      solveFill: async () => {
+        const s = get();
+        if (s.fillTarget === null) return false;
+        solveController?.abort();
+        const ctl = new AbortController();
+        solveController = ctl;
+        set({ solving: true, solveError: null, solveResult: null });
+        try {
+          const result = await api.solveFill(buildSolveRequest(s.pattern, s.params, s.outline, s.layer, s.fillTarget / 100), ctl.signal);
+          if (ctl.signal.aborted) return false;
+          solveController = null;
+          // Die gefundenen Werte gelten wie eigene Änderungen (fett, einzeln zurücksetzbar).
+          set({ solving: false, solveResult: result, params: withValues(get(), result.params) });
+          schedule();
+          return result.reached;
+        } catch (e) {
+          if (ctl.signal.aborted) return false;
+          solveController = null;
+          set({ solving: false, solveError: errorText(e) });
+          return false;
+        }
+      },
+      applySolveAlternative: () => {
+        const alt = get().solveResult?.alternative;
+        if (!alt) return;
+        set({ params: withValues(get(), alt.params), solveResult: null });
+        schedule();
       },
       exportSvg: async () => {
         const s = get();

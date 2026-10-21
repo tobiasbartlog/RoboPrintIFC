@@ -508,7 +508,14 @@ _DESC = (
 )
 
 
-@pattern("sinus", "infill", "Sinuswelle", params=COMMON_PARAMS, description="Sinuswelle. " + _DESC)
+@pattern(
+    "sinus",
+    "infill",
+    "Sinuswelle",
+    params=COMMON_PARAMS,
+    description="Sinuswelle. " + _DESC,
+    fill_params=("wavelength_mm",),
+)
 def build_sine(ctx: IslandContext) -> IslandPlan:
     return build_wave(ctx, "sinus")
 
@@ -519,6 +526,7 @@ def build_sine(ctx: IslandContext) -> IslandPlan:
     "Zickzack gerundet",
     params=(*COMMON_PARAMS, RADIUS_PARAM),
     description="Zickzack mit gerundeten Scheiteln (r ≥ w). " + _DESC,
+    fill_params=("wavelength_mm", "round_radius_mm"),
 )
 def build_zigzag(ctx: IslandContext) -> IslandPlan:
     return build_wave(ctx, "zickzack")
@@ -530,6 +538,7 @@ def build_zigzag(ctx: IslandContext) -> IslandPlan:
     "Trapezwelle",
     params=(*COMMON_PARAMS, RADIUS_PARAM, PLATEAU_PARAM),
     description="Trapezwelle mit Plateaus an den Schalen (lange Kontaktzonen). " + _DESC,
+    fill_params=("wavelength_mm", "plateau_mm"),
 )
 def build_trapezoid(ctx: IslandContext) -> IslandPlan:
     return build_wave(ctx, "trapez")
@@ -541,6 +550,7 @@ def build_trapezoid(ctx: IslandContext) -> IslandPlan:
     "Mäander",
     params=(*COMMON_PARAMS, RADIUS_PARAM),
     description="Mäander: Trapez mit senkrechten Flanken (Plateau = λ/2). " + _DESC,
+    fill_params=("wavelength_mm", "round_radius_mm"),
 )
 def build_meander(ctx: IslandContext) -> IslandPlan:
     return build_wave(ctx, "maeander")

@@ -3,7 +3,7 @@
  * ist ein fester Zug aus zwei Segmenten, dessen Länge nur vom Querschnitt abhängt, damit Tests
  * sehen, dass eine Änderung ankommt. Fachlich geprüft wird gegen den echten Kern (Playwright).
  */
-import type { PatternCatalog, PatternParamSpec, PatternPresetEntry, PatternPreview, PatternPreviewRequest } from '../contracts';
+import type { PatternCatalog, PatternParamSpec, PatternPresetEntry, PatternPreview, PatternPreviewRequest, PatternSolveRequest, PatternSolveResult } from '../contracts';
 import type { PatternApi } from './patternApi';
 
 const spec = (name: string, label: string, def: number, min: number, max: number, unit = 'mm'): PatternParamSpec => ({
@@ -19,11 +19,29 @@ const spec = (name: string, label: string, def: number, min: number, max: number
   help: '',
 });
 
+const WALL_CONTACT: PatternParamSpec = {
+  name: 'wall_contact',
+  label: 'Wandberührung an den Enden',
+  default: false,
+  unit: '',
+  minimum: null,
+  maximum: null,
+  step: null,
+  kind: 'bool',
+  choices: [],
+  help: '',
+};
+
+/** Füllgrad der Fake-Vorschau: 0,4 + 60 / Feldlänge (Feldlänge 160 … 300 mm → 0,6 … 0,775). */
+export function fakeFill(field: number): number {
+  return 0.4 + 60 / field;
+}
+
 export const FAKE_CATALOG: PatternCatalog = {
   base_patterns: ['none', 'schalen'],
   core_params: [spec('bead_width_mm', 'Strangbreite w', 30, 10, 60)],
   patterns: [
-    { name: 'schalen', role: 'full', label: 'Schalen ohne Infill', description: 'Grundmuster.', family: 'schalen', layer_invariant: true, params: [] },
+    { name: 'schalen', role: 'full', label: 'Schalen ohne Infill', description: 'Grundmuster.', family: 'schalen', layer_invariant: true, params: [], fill_params: [] },
     {
       name: 'fugenwand',
       role: 'full',
@@ -31,7 +49,8 @@ export const FAKE_CATALOG: PatternCatalog = {
       description: 'Gerade Felder mit Fugen.',
       family: 'fugenwand',
       layer_invariant: true,
-      params: [spec('field_length_mm', 'Feldlänge', 240, 160, 300)],
+      params: [spec('field_length_mm', 'Feldlänge', 240, 160, 300), WALL_CONTACT],
+      fill_params: ['field_length_mm'],
     },
   ],
   presets: [],
@@ -44,11 +63,15 @@ export interface FakePatternOptions {
   notes?: string[];
 }
 
-export function createFakePatternApi(opts: FakePatternOptions = {}): PatternApi & { requests: PatternPreviewRequest[]; presets: PatternPresetEntry[] } {
+export function createFakePatternApi(
+  opts: FakePatternOptions = {},
+): PatternApi & { requests: PatternPreviewRequest[]; solveRequests: PatternSolveRequest[]; presets: PatternPresetEntry[] } {
   const requests: PatternPreviewRequest[] = [];
+  const solveRequests: PatternSolveRequest[] = [];
   const presets: PatternPresetEntry[] = [];
   return {
     requests,
+    solveRequests,
     presets,
     async getCatalog() {
       return { ...FAKE_CATALOG, presets: [...presets] };
@@ -126,6 +149,9 @@ export function createFakePatternApi(opts: FakePatternOptions = {}): PatternApi 
           min_clearance_mm: 30,
           shell_coverage: 0.95,
           cells: [],
+          fill_ratio: fakeFill(field),
+          wall_gap_mm: req.pattern === 'fugenwand' ? (req.params.wall_contact === true ? [-1, -1] : [19.5, 19.5]) : null,
+          print_time_per_m_height_s: (length / 100) * 100,
           paths: [],
         },
         fit: [{ island: 0, key: 'fit', count: 3, length_mm: L / 3, total_mm: L, target_mm: field, deviation_mm: L / 3 - field, positions_mm: [0, L / 3, (2 * L) / 3] }],
@@ -143,6 +169,31 @@ export function createFakePatternApi(opts: FakePatternOptions = {}): PatternApi 
     },
     async svg() {
       return '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    },
+    async solveFill(req) {
+      solveRequests.push(req);
+      if (req.pattern === 'schalen') throw Object.assign(new Error('Ungültige Eingabe: Das Grundmuster hat keine Regler für den Füllgrad'), { status: 422 });
+      // Feldlänge aus der Umkehrung von fakeFill, auf den Reglerbereich 160 … 300 begrenzt
+      const field = Math.min(300, Math.max(160, Math.round(60 / (req.target_fill - 0.4))));
+      const fill = fakeFill(field);
+      const reached = Math.abs(fill - req.target_fill) <= 0.005;
+      return {
+        pattern: req.pattern ?? 'fugenwand',
+        target_fill: req.target_fill,
+        fill_ratio: fill,
+        error: fill - req.target_fill,
+        reached,
+        valid: true,
+        warnings: 0,
+        params: { field_length_mm: field },
+        knobs: ['field_length_mm'],
+        changed: field === Number(req.params.field_length_mm ?? 240) ? [] : ['field_length_mm'],
+        range: [fakeFill(300), fakeFill(160)],
+        alternative: null,
+        evaluations: 12,
+        message: reached ? 'erreicht' : 'nicht erreichbar',
+        timing_ms: 5,
+      } satisfies PatternSolveResult;
     },
   };
 }

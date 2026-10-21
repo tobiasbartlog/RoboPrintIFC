@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../App';
 import { createFakeApi } from '../state/fakeApi';
 import { createFakePatternApi } from '../state/fakePatternApi';
@@ -144,6 +144,99 @@ describe('Musterersteller', () => {
     expect(api.requests.length).toBe(m);
     fireEvent.change(len, { target: { value: '900' } });
     await waitFor(() => expect(api.requests.at(-1)?.outline).toEqual({ length_mm: 900, thickness_mm: 200 }));
+  });
+
+  it('Infokacheln über der Vorschau: Füllgrad, Druckzeit, Material, Regeln; Wandberührung nur bei Fugenwand', async () => {
+    const { patternStore } = setup();
+    await screen.findByTestId('pattern-svg');
+    const tiles = screen.getByTestId('pattern-key-stats');
+    expect(within(tiles).getByTestId('pat-stat-fill')).toHaveTextContent('65 %');
+    expect(within(tiles).getByTestId('pat-stat-fill')).toHaveTextContent('Hohlraum 35 %');
+    expect(within(tiles).getByTestId('pat-stat-time')).toHaveTextContent('je m Wandhöhe');
+    expect(within(tiles).getByTestId('pat-stat-material')).toBeInTheDocument();
+    expect(within(tiles).getByTestId('pat-stat-rules')).toHaveTextContent('eingehalten');
+    expect(screen.queryByTestId('pat-stat-wall')).toBeNull();
+    act(() => patternStore.getState().selectPattern('fugenwand'));
+    expect(await screen.findByTestId('pat-stat-wall')).toHaveTextContent('Spalt 19,5 mm');
+  });
+
+  it('Wandberührung: eigener Umschaltknopf, bleibt beim Verstellen anderer Regler gesetzt', async () => {
+    const { api, patternStore } = setup();
+    await screen.findByTestId('pattern-svg');
+    expect(screen.queryByTestId('pattern-wall-contact')).toBeNull();
+    act(() => patternStore.getState().selectPattern('fugenwand'));
+    const toggle = await screen.findByTestId('pattern-wall-contact');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(screen.getByTestId('pattern-wall-contact-hint')).toHaveTextContent('Spalt von 19,5 mm'));
+    // nicht doppelt als gewöhnlicher Regler
+    expect(screen.queryByTestId('pat-param-wall_contact')).toBeNull();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.requests.at(-1)?.params).toEqual({ wall_contact: true }));
+    expect(screen.getByTestId('pattern-wall-contact')).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(screen.getByTestId('pat-stat-wall')).toHaveTextContent('berührt'));
+    act(() => patternStore.getState().setParam('field_length_mm', 200));
+    await waitFor(() => expect(api.requests.at(-1)?.params).toEqual({ wall_contact: true, field_length_mm: 200 }));
+    fireEvent.click(screen.getByTestId('pattern-wall-contact'));
+    await waitFor(() => expect(api.requests.at(-1)?.params).toEqual({ wall_contact: false, field_length_mm: 200 }));
+  });
+
+  it('Ziel-Füllgrad: Grund am deaktivierten Knopf, Suche übernimmt die Werte und meldet das Ergebnis', async () => {
+    const { api, patternStore } = setup();
+    await screen.findByTestId('pattern-svg');
+    // Grundmuster ohne Regler für den Füllgrad
+    expect(screen.getByTestId('pattern-fill-solve')).toBeDisabled();
+    expect(screen.getByTestId('pattern-fill-reason')).toHaveTextContent('keine Regler');
+    act(() => patternStore.getState().selectPattern('fugenwand'));
+    await waitFor(() => expect(screen.getByTestId('pattern-fill-reason')).toHaveTextContent('Ziel-Füllgrad'));
+    fireEvent.change(screen.getByTestId('pattern-fill-target'), { target: { value: '70' } });
+    await waitFor(() => expect(screen.getByTestId('pattern-fill-solve')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('pattern-fill-solve'));
+    const result = await screen.findByTestId('pattern-fill-result');
+    expect(result).toHaveAttribute('data-reached', 'true');
+    expect(result).toHaveTextContent('Füllgrad 70 % erreicht (Ziel 70 %)');
+    expect(result).toHaveTextContent('Feldlänge 200 mm');
+    expect(api.solveRequests.at(-1)?.target_fill).toBe(0.7);
+    await waitFor(() => expect(api.requests.at(-1)?.params).toEqual({ field_length_mm: 200 }));
+    expect(screen.getByTestId('pat-param-field_length_mm')).toHaveAttribute('data-changed', 'true');
+    // nicht erreichbar: nächster Wert und Bereich
+    fireEvent.change(screen.getByTestId('pattern-fill-target'), { target: { value: '90' } });
+    fireEvent.click(screen.getByTestId('pattern-fill-solve'));
+    await waitFor(() => expect(screen.getByTestId('pattern-fill-result')).toHaveAttribute('data-reached', 'false'));
+    expect(screen.getByTestId('pattern-fill-result')).toHaveTextContent('nicht erreichbar');
+    expect(screen.getByTestId('pattern-fill-result')).toHaveTextContent('möglich sind 60 % bis 77,5 %');
+  });
+
+  it('Ziel-Füllgrad mit Warnungen: Variante ohne Warnungen lässt sich übernehmen', async () => {
+    const { api, patternStore } = setup();
+    await screen.findByTestId('pattern-svg');
+    const solve = api.solveFill.bind(api);
+    api.solveFill = async (req) => ({
+      ...(await solve(req)),
+      warnings: 30,
+      alternative: { fill_ratio: 0.757, params: { field_length_mm: 195 }, changed: ['field_length_mm'] },
+    });
+    act(() => patternStore.getState().selectPattern('fugenwand'));
+    fireEvent.change(await screen.findByTestId('pattern-fill-target'), { target: { value: '75' } });
+    await waitFor(() => expect(screen.getByTestId('pattern-fill-solve')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('pattern-fill-solve'));
+    expect(await screen.findByTestId('pattern-fill-warnings')).toHaveTextContent('Warnungen');
+    expect(screen.getByTestId('pattern-fill-alternative')).toHaveTextContent('Ohne Warnungen am nächsten: 75,7 % (Feldlänge 195 mm)');
+    fireEvent.click(screen.getByTestId('pattern-fill-alternative-apply'));
+    await waitFor(() => expect(api.requests.at(-1)?.params).toEqual({ field_length_mm: 195 }));
+    expect(screen.queryByTestId('pattern-fill-result')).toBeNull();
+  });
+
+  it('Ziel-Füllgrad: Fehler der Suche in Klartext mit Handlung', async () => {
+    const { api, patternStore } = setup();
+    await screen.findByTestId('pattern-svg');
+    api.solveFill = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    act(() => patternStore.getState().selectPattern('fugenwand'));
+    fireEvent.change(await screen.findByTestId('pattern-fill-target'), { target: { value: '65' } });
+    await waitFor(() => expect(screen.getByTestId('pattern-fill-solve')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('pattern-fill-solve'));
+    expect(await screen.findByTestId('pattern-fill-error')).toHaveTextContent('erneut suchen');
   });
 
   it('Auswahl eines Verstoßes ist per aria-pressed erkennbar und gilt nur für diese Vorschau', async () => {

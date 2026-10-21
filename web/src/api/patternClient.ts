@@ -2,7 +2,7 @@
  * Client des Mustererstellers (`/api/patterns`, siehe core/src/roboprint/api_patterns.py).
  * Der Browser rechnet keine Geometrie: Er schickt Parameter und zeichnet die Antwort.
  */
-import type { PatternCatalog, PatternPresetCreate, PatternPresetEntry, PatternPreview, PatternPreviewRequest } from '../contracts';
+import type { PatternCatalog, PatternPresetCreate, PatternPresetEntry, PatternPreview, PatternPreviewRequest, PatternSolveRequest, PatternSolveResult } from '../contracts';
 import type { PatternApi } from '../state/patternApi';
 import { API_BASE, ApiError } from './client';
 
@@ -40,5 +40,8 @@ export const realPatternApi: PatternApi = {
   },
   async svg(req: PatternPreviewRequest, widthPx = 1400) {
     return (await send(`/patterns/preview?format=svg&width_px=${widthPx}`, req)).text();
+  },
+  async solveFill(req: PatternSolveRequest, signal?: AbortSignal) {
+    return (await send('/patterns/solve', req, signal)).json() as Promise<PatternSolveResult>;
   },
 };

@@ -1,5 +1,5 @@
 /** Schmale Schnittstelle des Mustererstellers zum Backend (echt: `api/patternClient.ts`). */
-import type { PatternCatalog, PatternPresetCreate, PatternPresetEntry, PatternPreview, PatternPreviewRequest } from '../contracts';
+import type { PatternCatalog, PatternPresetCreate, PatternPresetEntry, PatternPreview, PatternPreviewRequest, PatternSolveRequest, PatternSolveResult } from '../contracts';
 
 export interface PatternApi {
   getCatalog(): Promise<PatternCatalog>;
@@ -8,4 +8,6 @@ export interface PatternApi {
   savePreset(body: PatternPresetCreate): Promise<PatternPresetEntry>;
   /** SVG-Export, vom Kern gezeichnet (Doku und Katalog). */
   svg(req: PatternPreviewRequest, widthPx?: number): Promise<string>;
+  /** Reglerwerte für einen Ziel-Füllgrad (Kern sucht, einige Sekunden). */
+  solveFill(req: PatternSolveRequest, signal?: AbortSignal): Promise<PatternSolveResult>;
 }

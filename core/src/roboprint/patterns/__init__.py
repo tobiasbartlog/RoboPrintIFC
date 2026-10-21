@@ -18,6 +18,7 @@ Einstieg::
         -> list[LayerPath]
     measure(paths, sections, params, layers=None) -> PatternReport          # M1–M7 + Kennzahlen
     preview(spec, outline=None, layer=0) -> dict                            # JSON für API/Viewer
+    solve_fill(spec, outline=None, target=0.5, layer=0) -> dict             # Regler für Ziel-Füllgrad
     preview_svg(spec=None, outline=None, layer=0, *, width_px=1000, data=None) -> str
     load_preset(path) -> dict;  save_preset(path, name, pattern, params, outline=None, description="")
     preset_params(preset: dict) -> PatternParams;  params_from_dict(d) -> PatternParams
@@ -142,6 +143,7 @@ Standardwerten 94,4 % (G3 verlangt für S1 ≥ 95 %), mit `corner_radius_mm = 22
 (nur M6-Warnungen), 600 × 300: 95,1 %, 1200 × 200: 97,0 %. Der Slicer (Gehrung) liegt bei ≈ 100 %.
 """
 
+from roboprint.patterns.fill import fill_ratio, solve_fill
 from roboprint.patterns.geometry import (
     Loop,
     arc_length,
@@ -227,6 +229,7 @@ __all__ = [
     "dedupe",
     "densify",
     "face_clearance",
+    "fill_ratio",
     "fillet_polyline",
     "fit_to_length",
     "get",
@@ -254,5 +257,6 @@ __all__ = [
     "save_preset",
     "shell_chain",
     "shell_lanes",
+    "solve_fill",
     "tangent_arc",
 ]

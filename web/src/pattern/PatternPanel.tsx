@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react';
 import type { PatternParamSpec } from '../contracts';
 import { ErrorNote, Reason } from '../components/common';
 import { usePatternStore, usePatternStoreApi } from '../state/patternContext';
-import { CHOICE_LABEL, effectiveValue, inRange, num, outlineOfBox, patternInfo, type PatternValue } from '../state/patterns';
+import { CHOICE_LABEL, effectiveValue, inRange, num, outlineOfBox, patternInfo, WALL_CONTACT_PARAM, type PatternValue } from '../state/patterns';
 import { choiceFromBuilder } from '../state/patternChoice';
 import { useAppStore, useAppStoreApi } from '../state/storeContext';
 import { useSetView } from '../state/viewContext';
+import { FillSection } from './FillSection';
 
 const ROLE_GROUP: Record<string, string> = {
   full: 'Ganze Wand (Schalen, Außen und Innen zusammen)',
@@ -353,6 +354,8 @@ export function PatternPanel() {
   const resetParams = usePatternStore((s) => s.resetParams);
   const catalogError = usePatternStore((s) => s.catalogError);
   const info = patternInfo(catalog, pattern);
+  // Die Wandberührung hat ihren eigenen Schalter im Kasten „Ausfüllung“
+  const ownParams = (info?.params ?? []).filter((p) => p.name !== WALL_CONTACT_PARAM);
 
   const patternData = useMemo(() => {
     const groups = new Map<string, { value: string; label: string }[]>();
@@ -403,6 +406,7 @@ export function PatternPanel() {
           data-testid="pattern-preset-select"
         />
       ) : null}
+      <FillSection />
       <UseForRun />
       <Accordion multiple defaultValue={['size', 'pattern', 'core', 'save']} variant="separated" data-testid="pattern-accordion">
         <Accordion.Item value="size">
@@ -415,8 +419,8 @@ export function PatternPanel() {
           <Accordion.Control>Musterparameter{info ? `: ${info.label}` : ''}</Accordion.Control>
           <Accordion.Panel>
             <Stack gap="sm" data-testid="pattern-params">
-              {info && info.params.length ? (
-                info.params.map((p) => <ParamControl key={p.name} spec={p} />)
+              {ownParams.length ? (
+                ownParams.map((p) => <ParamControl key={p.name} spec={p} />)
               ) : (
                 <Text size="xs" c="dimmed">
                   Dieses Muster hat keine eigenen Regler. Strangbreite, Schalen und Radien stehen unter „Strang und Schichten“.

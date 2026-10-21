@@ -9,6 +9,13 @@
         "family": {
           "type": "string"
         },
+        "fill_params": {
+          "description": "Zahlenregler für den Ziel-Füllgrad (grob vor fein); leer = kein Füllgrad-Ziel",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "label": {
           "type": "string"
         },
@@ -40,7 +47,8 @@
         "description",
         "family",
         "layer_invariant",
-        "params"
+        "params",
+        "fill_params"
       ],
       "title": "PatternInfo",
       "type": "object"

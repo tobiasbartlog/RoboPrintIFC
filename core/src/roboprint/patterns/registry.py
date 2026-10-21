@@ -40,6 +40,8 @@ class Pattern:
       (nicht von Schichtnummer oder anderen Schichten). Dann rechnet der Kern es je gleicher Insel
       nur einmal. Muster, die `ctx.sections` oder `ctx.layer` lesen, setzen False.
     - `family`: Name der Familie (Datei), für Katalog und Gruppierung im Viewer.
+    - `fill_params`: Zahlenregler, mit denen `patterns.fill.solve_fill` einen Ziel-Füllgrad
+      einstellt, grob vor fein (der erste bestimmt die Einteilung, die übrigen stimmen fein ab).
     """
 
     name: str
@@ -50,6 +52,7 @@ class Pattern:
     description: str = ""
     layer_invariant: bool = True
     family: str = ""
+    fill_params: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.role not in ROLES:
@@ -59,6 +62,10 @@ class Pattern:
         names = [p.name for p in self.params]
         if len(set(names)) != len(names):
             raise ValueError(f"{self.name}: doppelte Parameternamen")
+        numeric = {p.name for p in self.params if p.kind in ("float", "int")}
+        for name in self.fill_params:
+            if name not in numeric:
+                raise ValueError(f"{self.name}: Füllgrad-Regler {name!r} ist kein Zahlenregler des Musters")
 
     def resolve(self, extra: dict[str, Any]) -> dict[str, Any]:
         """Musterparameter mit Standardwerten auffüllen und prüfen (ValueError bei Bereichsfehler)."""
@@ -73,6 +80,7 @@ class Pattern:
             "family": self.family,
             "layer_invariant": self.layer_invariant,
             "params": [p.to_dict() for p in self.params],
+            "fill_params": list(self.fill_params),
         }
 
 
@@ -106,12 +114,17 @@ def pattern(
     description: str = "",
     layer_invariant: bool = True,
     family: str = "",
+    fill_params: Sequence[str] = (),
 ) -> Callable[[BuildFn], BuildFn]:
     """Dekorator: `@pattern("fugenwand", "full", "Fugenwand", params=[...])` über `def build(ctx)`."""
 
     def deco(fn: BuildFn) -> BuildFn:
         fam = family or fn.__module__.rsplit(".", 1)[-1]
-        register(Pattern(name, role, label, fn, tuple(params), description, layer_invariant, fam))
+        register(
+            Pattern(
+                name, role, label, fn, tuple(params), description, layer_invariant, fam, tuple(fill_params)
+            )
+        )
         return fn
 
     return deco

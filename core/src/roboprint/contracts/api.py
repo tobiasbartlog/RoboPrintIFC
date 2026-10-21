@@ -247,6 +247,18 @@ class PatternMetrics(ContractModel):
     min_clearance_mm: float | None
     shell_coverage: float = Field(description="kleinste Abdeckung des Schalenbereichs über alle Inseln, 0..1")
     cells: list[PatternCell]
+    fill_ratio: float | None = Field(
+        default=None,
+        description="Füllgrad: Anteil des Querschnitts unter Raupen (Vereinigung, Überlappung einmal), 0..1",
+    )
+    wall_gap_mm: list[float] | None = Field(
+        default=None,
+        description="freier Spalt an der linken und rechten Endkappe (negativ = Überlappung); nur bei "
+        "Mustern, die ihn melden (Fugenwand)",
+    )
+    print_time_per_m_height_s: float | None = Field(
+        default=None, description="Druckzeit je Meter Wandhöhe (Druckzeit je Schicht · 1000 / h)"
+    )
     paths: list[PatternPathMetrics]
 
 
@@ -340,6 +352,50 @@ class PatternInfo(ContractModel):
     family: str
     layer_invariant: bool
     params: list[PatternParamSpec]
+    fill_params: list[str] = Field(
+        default_factory=list,
+        description="Zahlenregler für den Ziel-Füllgrad (grob vor fein); leer = kein Füllgrad-Ziel",
+    )
+
+
+class PatternSolveRequest(PatternPreviewRequest):
+    """Body von `POST /api/patterns/solve`: wie die Vorschau, dazu der Ziel-Füllgrad. `knobs` ersetzt
+    die Füllgrad-Regler des Musters (`PatternInfo.fill_params`)."""
+
+    target_fill: float = Field(gt=0, lt=1, description="Ziel-Füllgrad, 0..1")
+    knobs: list[str] | None = None
+
+
+class PatternSolveAlternative(ContractModel):
+    """Gültige Variante ohne Warnungen, deren Füllgrad dem Ziel am nächsten kommt."""
+
+    fill_ratio: float
+    params: dict[str, float | int]
+    changed: list[str]
+
+
+class PatternSolveResult(ContractModel):
+    """Antwort von `POST /api/patterns/solve` (`roboprint.patterns.fill.solve_fill`). `params` sind
+    die Werte aller Regler aus `knobs` zum Übernehmen; `range` der kleinste und größte gültige
+    Füllgrad der Suche."""
+
+    pattern: str
+    target_fill: float
+    fill_ratio: float | None
+    error: float | None
+    reached: bool
+    valid: bool = Field(description="ohne Regelfehler und ohne Rückfall auf ein anderes Muster")
+    warnings: int
+    params: dict[str, float | int]
+    knobs: list[str]
+    changed: list[str]
+    range: Annotated[list[float], Field(min_length=2, max_length=2)] | None
+    alternative: PatternSolveAlternative | None = Field(
+        default=None, description="nur wenn das Ergebnis Warnungen hat und die Suche eine Variante ohne fand"
+    )
+    evaluations: int
+    message: str
+    timing_ms: float
 
 
 class PatternPreset(ContractModel):

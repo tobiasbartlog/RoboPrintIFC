@@ -938,3 +938,38 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
   Sichtprüfung im Browser (1280 × 800, kein Überlauf), Download von CSV und Skript über den Vite-Proxy.
   `scripts/verify.py` nicht gelaufen (keine Gate-relevante Änderung an Planung, DRL oder Viewer-Ablauf).
 - Offen: Gebäudelage (globale IFC-Koordinaten) als Frame; dafür fehlt `T_GL` im Laufordner.
+
+### 2026-10-21 10:30 Muster: Wandberührung, Ziel-Füllgrad, Infokacheln
+- Wunsch Tobias (Bild Rautenkette 600 × 200): Die äußeren Schleifen berühren die Wand nicht. Gewünscht eine
+  Funktion, die das herstellt und beim Verstellen anderer Regler hält (Knopf an/aus), ein Ziel-Füllgrad in %, für
+  den das Programm die Parameter findet, und Füllgrad samt weiteren Kennzahlen als Infokacheln beim Entwerfen.
+- **Wandberührung** (`fugenwand`, Bool-Regler `wall_contact`, Standard aus, also Gates und Presets unverändert):
+  Ohne liegt die äußere Rautenspitze bei F/4 vom Ende, Spalt F/4 + δ/2 − w/2 − w (600 × 200, F = 200: 19,5 mm).
+  Mit ihr folgt die Teilung aus der Modullänge: m Rauten, s = (L − w − δ)/m, äußere Spitzen im Kontaktabstand δ
+  vor den Endkappen (Kontakt `shell`). Die äußere Hälfte der Endraute ist ≥ 61 mm (w = 30), damit der erste
+  Fugenhaken mit vollem Radius passt; symmetrisch gab es r = 27 mm und 50 M6-Warnungen. Mit Gurt: Endknoten an die
+  Kappe. `meta.wall_gap_mm` bzw. `metrics.wall_gap_mm` meldet den Spalt (mit Kontakt −1 mm). 600 × 200, 1000 × 300,
+  1200 × 365 mit F = 200/250/300: ein Strang, 0 Fehler, 0 Warnungen, größte Zelle 33–41 % kleiner.
+- **Füllgrad** (`patterns/fill.py`, `metrics.fill_ratio`): Vereinigung der Raupen ∩ Querschnitt / Querschnitt.
+  Dazu `metrics.print_time_per_m_height_s`.
+- **Ziel-Füllgrad** (`solve_fill`, `POST /api/patterns/solve`): Raster und Verfeinerung über die Füllgrad-Regler
+  des Musters (`Pattern.fill_params`, neu im Registry-Dekorator und in `PatternInfo`; Fugenwand: Feldlänge,
+  Knotenlänge, Spitzenlänge; Wellen, Waben, Doppelwelle, Außenwelle je 1–2 Regler). Gültig nur ohne Regelfehler
+  und ohne Rückfall; ±0,5 Prozentpunkte; innerhalb der Toleranz gewinnen weniger Warnungen; `alternative` nennt die
+  beste Variante ohne Warnungen. Andere Regler (auch `wall_contact`) bleiben. 0,2–6,5 s je Suche. Die Rautenkette
+  ist stufig (ganze Rautenzahl): Nicht jedes Ziel ist ohne Warnungen erreichbar, die Antwort nennt dann den
+  nächsten Wert und den gefundenen Bereich (z. B. 600 × 200 mit Wandberührung 63–88 %).
+- **Viewer**: Kasten „Ausfüllung“ (`pattern/FillSection.tsx`): Umschaltknopf „Wandberührung an/aus“, Ziel-Füllgrad
+  mit „Parameter finden“, Ergebnis, „Variante ohne Warnungen übernehmen“, Grund am deaktivierten Knopf. Infokacheln
+  über der Vorschau, angeheftet: Füllgrad, Wandberührung, Druckzeit (je Schicht, je m Wandhöhe), Material, Regeln.
+  Robust gegen einen API-Server älteren Stands (fehlende Felder → „–“ statt Absturz).
+- Tests: `core/tests/test_patterns_fill.py` (26, geprüft an den Bahnpunkten und shapely-Flächen),
+  `test_api_patterns.py` (+3), Web `PatternBuilder.test.tsx` (+5), `patternStore.test.ts` (+2),
+  e2e `web/e2e/muster-fuellung.spec.ts` (neu). Doku `docs/muster/fugenwand.md` (Abschnitt „Wandberührung“, Bilder),
+  `docs/muster/ERSTELLER-WEB.md`.
+- Prüfung lokal: ruff core verify grün; pytest core 1121 grün, 7 rot aus der Umgebung (5 × `pinocchio` fehlt lokal,
+  Symlink-Recht unter Windows, Zeitstempel im S5-IFC); web lint, typecheck, vitest 25 Dateien/184 Tests grün.
+  Sichtprüfung im Browser gegen den neuen Kern (eigener Server auf Port 8766): Spalt 19,5 mm → berührt, Ziel 75 % →
+  75,1 % (mit Warnungen) bzw. 75,7 % ohne Warnungen per Knopf. Das neue e2e lief lokal nicht: Auf Port 8765 läuft
+  ein fremder API-Server alten Stands, den Playwright wiederverwendet. `scripts/verify.py` nicht gelaufen
+  (lokal ohne Pinocchio nicht aussagekräftig); G6/G8 beim nächsten Cloud-verify.

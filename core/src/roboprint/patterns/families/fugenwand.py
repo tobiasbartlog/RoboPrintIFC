@@ -61,6 +61,15 @@ Riemenfolge so nicht baubar oder nicht kreuzungsfrei (Wand zu dünn für die Hak
 schrittweise weniger, längere Felder versucht (`meta["fields_requested"]`); geht gar nichts,
 liefert das Muster das Grundmuster `shell_chain` und `meta["pattern_fallback"]` nennt den Grund.
 
+Wandberührung (`wall_contact`): In der Rautenkette liegen die äußeren Spitzen sonst bei F/4 vom
+Modulende und berühren die Endkappe nicht (Spalt F/4 − w/2 − δ/2). Mit `wall_contact` folgt die
+Teilung aus der Modullänge: m Rauten mit Teilung s = (L − w − δ)/m, Raute i bei
+x0 + w/2 + δ/2 + (i + ½)·s, abwechselnd hinten und vorn. Die Spitzen benachbarter Rauten berühren
+sich (Abstand δ) und die äußeren die Endkappen (Kontakt `shell`). m = round((L − w − δ)/(F/2)),
+die Fugen einer Seite liegen 2·s auseinander. Mit Gurt setzt `wall_contact` die Endknoten an die
+Endkappe (wie `end_node = Endkappe`). `meta["wall_gap_mm"]` nennt den freien Spalt zwischen den
+Raupen an der linken und rechten Endkappe (negativ = Überlappung) in beiden Modi.
+
 Kopfmodule (Abschrägung, S6): Das Muster ist schichtabhängig (`layer_invariant = False`). Trägt das
 Teil eine Abschrägung (`ctx.sections`), plant `_fugenwand_kopf` den ganzen Teil aus dem
 Vollquerschnitt: Fugen und Rauten an der Schrägseite in den Fugenlagen des Vollquerschnitts, die
@@ -127,6 +136,15 @@ PARAMS = [
         80.0,
         1.0,
         help="Winkel Fuge → Knoten gegen die Wandachse; > 0 bestimmt die Ziel-Feldlänge",
+    ),
+    ParamSpec(
+        "wall_contact",
+        "Wandberührung an den Enden",
+        False,
+        "",
+        kind="bool",
+        help="Die äußeren Rauten bzw. Gurtknoten berühren die Endkappen; die Teilung folgt aus der "
+        "Modullänge, alle anderen Regler bleiben frei",
     ),
     ParamSpec(
         "belt",
@@ -293,16 +311,20 @@ def belt_face(g: _Geo, joints: list[float], nodes: list[float]) -> Chain:
     return _concat(parts)
 
 
-def rhomb_face(g: _Geo, joints: list[float], half: float) -> Chain:
-    """Eine Seite der Rautenkette: an jeder Fuge X eine Raute mit Spitzen bei X ± half."""
+def rhomb_face(
+    g: _Geo, joints: list[float], half: float, halves: list[tuple[float, float]] | None = None
+) -> Chain:
+    """Eine Seite der Rautenkette: an jeder Fuge X eine Raute mit Spitzen bei X ± half
+    (`halves`: linke und rechte halbe Breite je Raute)."""
     parts: list[tuple[Chain, str]] = []
-    for X in joints:
+    for k, X in enumerate(joints):
+        hl, hr = halves[k] if halves is not None else (half, half)
         loop = _concat(
             [
                 (g.joint(X, "left"), ""),
-                (g.rhomb_vertex(X - half, "left"), "web"),
+                (g.rhomb_vertex(X - hl, "left"), "web"),
                 (g.apex(X), "web"),
-                (g.rhomb_vertex(X + half, "right"), "web"),
+                (g.rhomb_vertex(X + hr, "right"), "web"),
                 (g.joint(X, "right"), "web"),
             ]
         )
@@ -341,24 +363,80 @@ def layout(g: _Geo, vals: dict[str, Any], n: int, F: float) -> tuple[Chain, Chai
         back_j = [g.x0 + (k - 0.5) * F for k in range(1, n + 1)] if offset else list(front_j)
         fb = [g.x0, *front_j, g.x1]
         bb = [g.x0, *back_j, g.x1]
-        at_cap = vals["end_node"] == "Endkappe"
+        at_cap = vals["end_node"] == "Endkappe" or bool(vals["wall_contact"])
         nf, nb = _nodes(g, fb, F, at_cap), _nodes(g, bb, F, at_cap)
         front = belt_face(g, front_j, nf)
         back = belt_face(g, back_j, nb)
         info.update(nodes_front_x=nf, nodes_back_x=nb)
         info["variant"] = "gurt_versetzt" if offset else "gurt_gespiegelt"
+        # maßgeblich ist je Ende der Knoten, der weiter von der Endkappe entfernt ist
+        ends = (max(nf[0], nb[0]), min(nf[-1], nb[-1]))
     else:
         back_j = [g.x0 + (k - 0.5) * F for k in range(1, n + 1)]
         front = rhomb_face(g, front_j, F / 4)
         back = rhomb_face(g, back_j, F / 4)
-        if not offset:
-            info["note"] = (
-                "Rautenkette mit gespiegelten Fugen ist als ein Strang unmöglich (siehe Docstring); "
-                "gebaut wird die Rautenkette mit um F/2 versetzter Rückseite. Gespiegelte Fugen "
-                "gibt es mit Gurt (Variante a)"
-            )
+        _rhomb_note(info, offset)
         info["nodes_x"] = sorted([X - F / 4 for X in front_j] + [X + F / 4 for X in front_j])
-    info.update(joints_front_x=front_j, joints_back_x=back_j)
+        ends = (back_j[0] - F / 4, back_j[-1] + F / 4)
+    info.update(joints_front_x=front_j, joints_back_x=back_j, wall_gap_mm=wall_gaps(g, ends))
+    return front, back.mirrored_reversed(g.y2), info
+
+
+def _rhomb_note(info: dict[str, Any], offset: bool) -> None:
+    if not offset:
+        info["note"] = (
+            "Rautenkette mit gespiegelten Fugen ist als ein Strang unmöglich (siehe Docstring); "
+            "gebaut wird die Rautenkette mit um F/2 versetzter Rückseite. Gespiegelte Fugen "
+            "gibt es mit Gurt (Variante a)"
+        )
+
+
+def wall_gaps(g: _Geo, ends: tuple[float, float]) -> list[float]:
+    """Freier Spalt zwischen den Raupen der äußeren Spitzen bzw. Knoten (Mitte bei `ends`, äußerster
+    Punkt δ/2 weiter innen) und der linken bzw. rechten Endkappe; negativ = Überlappung."""
+    left = ends[0] + g.delta / 2 - (g.x0 + g.w / 2) - g.w
+    right = (g.x1 - g.w / 2) - (ends[1] - g.delta / 2) - g.w
+    return [round(left, 2), round(right, 2)]
+
+
+def rhomb_count(g: _Geo, field_mm: float) -> int:
+    """Rautenzahl mit Wandberührung für die Ziel-Feldlänge (Teilung ≈ Feldlänge / 2)."""
+    return max(1, int(round((g.length - g.w - g.delta) / (field_mm / 2.0))))
+
+
+def wall_layout(g: _Geo, vals: dict[str, Any], m: int) -> tuple[Chain, Chain, dict[str, Any]]:
+    """Rautenkette mit Wandberührung: m Rauten mit Teilung s = (L − w − δ)/m, abwechselnd hinten
+    und vorn; die äußeren Spitzen berühren die Endkappen (siehe Modul-Docstring).
+
+    Die äußere Hälfte der Endrauten ist mindestens so breit, dass der erste Fugenhaken mit vollem
+    Radius hinter den Eckbogen passt (Haken ≥ Ecke + 1 mm); sonst müsste der Hakenradius sinken
+    (M6-Warnungen). Dann ist die Endraute unsymmetrisch und die übrigen rücken enger."""
+    avail = g.length - g.w - g.delta
+    h_min = g.rc + g.r + g.dj / 2 - g.delta / 2 + 1.0
+    s = avail / m
+    he = s / 2
+    if m == 1:
+        he = avail / 2
+    elif he < h_min:
+        he = h_min
+        s = (avail - 2 * he) / (m - 1)
+    xs = [g.x0 + g.w / 2 + g.delta / 2 + he + i * s for i in range(m)]
+    halves = [(he if i == 0 else s / 2, he if i == m - 1 else s / 2) for i in range(m)]
+    front_j, back_j = xs[1::2], xs[0::2]
+    front = rhomb_face(g, front_j, s / 2, halves[1::2])
+    back = rhomb_face(g, back_j, s / 2, halves[0::2])
+    ends = (xs[0] - he, xs[-1] + he)
+    info: dict[str, Any] = {"variant": "raute", "wall_contact": True, "rhombs": m}
+    _rhomb_note(info, vals["back_offset"] == "versetzt")
+    info.update(
+        rhomb_spacing_mm=round(s, 3),
+        end_rhomb_half_mm=round(he, 3),
+        nodes_x=[0.5 * (a + b) for a, b in zip(xs[:-1], xs[1:], strict=True)],
+        end_contacts_x=list(ends),
+        joints_front_x=front_j,
+        joints_back_x=back_j,
+        wall_gap_mm=wall_gaps(g, ends),
+    )
     return front, back.mirrored_reversed(g.y2), info
 
 
@@ -446,6 +524,7 @@ def _contacts(g: _Geo, info: dict[str, Any], segs: list[Segment]) -> list[Contac
                     out.append(("shell", (x, g.y2 - yn if mirror else yn)))
     else:
         out += [("node", (x, g.ym)) for x in info["nodes_x"]]
+        out += [("shell", (x, g.ym)) for x in info.get("end_contacts_x", [])]
         ya = g.yb - g.delta / 2
         out += [("shell", (X, ya)) for X in info["joints_front_x"]]
         out += [("shell", (X, g.y2 - ya)) for X in info["joints_back_x"]]
@@ -503,12 +582,19 @@ def field_for_angle(g: _Geo, belt: bool, angle_deg: float) -> tuple[float, float
     return hi, leg_angle_deg(g, belt, hi)
 
 
-def _attempt(ctx: IslandContext, g: _Geo, vals: dict[str, Any], n: int) -> tuple[Any, str]:
-    """Ein Bauversuch mit n Feldern: (IslandPlan-Teile, "") oder (None, Grund)."""
+def _attempt(
+    ctx: IslandContext, g: _Geo, vals: dict[str, Any], n: int, wall: bool = False
+) -> tuple[Any, str]:
+    """Ein Bauversuch mit n Feldern (`wall`: n Rauten mit Wandberührung): (IslandPlan-Teile, "")
+    oder (None, Grund)."""
     p = ctx.params
-    F = g.length / n
     try:
-        front, back, info = layout(g, vals, n, F)
+        if wall:
+            front, back, info = wall_layout(g, vals, n)
+            F = 2.0 * info["rhomb_spacing_mm"]
+        else:
+            F = g.length / n
+            front, back, info = layout(g, vals, n, F)
         pulleys, links = assemble(g, front, back)
         pieces = loop_pieces(pulleys, links, p.chord_tol_mm, p.step_mm)
     except GeometryError as e:
@@ -544,32 +630,53 @@ def build_plan(ctx: IslandContext, vals: dict[str, Any]) -> IslandPlan:
         angle_info = {"web_angle_target_deg": ang, "web_angle_reached_deg": round(reached, 1)}
     n_min = 2 if belt else 1
     fit = fit_to_length(g0.length, target, min_count=n_min)
+    # Wandberührung der Rautenkette: gezählt werden Rauten statt Felder
+    wall = bool(vals["wall_contact"]) and not belt
+    start = rhomb_count(g0, target) if wall else fit.count
     radii = sorted({max(g0.r * k, p.w / 2) for k in RADIUS_STEPS}, reverse=True)
     reason = ""
-    for n in range(fit.count, n_min - 1, -1):
+    for n in range(start, n_min - 1, -1):
         for r in radii:
             g = _Geo(ctx, vals, r)
-            res, why = _attempt(ctx, g, vals, n)
+            res, why = _attempt(ctx, g, vals, n, wall)
             if res is None:
                 reason = reason or why
                 continue
-            return _finish(ctx, g, g0, fit, n, res, angle_info, reason)
+            return _finish(ctx, g, g0, fit, n, res, angle_info, reason, start)
     plan = shell_chain(ctx)
     plan.meta["pattern_fallback"] = f"Fugenwand nicht baubar: {reason}"
     return plan
 
 
-def _finish(ctx, g, g0, fit, n, res, angle_info, reason) -> IslandPlan:  # noqa: ANN001
+def _wall_fit(g: _Geo, F: float, target: float, joints: list[float]) -> dict[str, Any]:
+    """Einteilung der Vorderseite mit Wandberührung im Format von `FitResult.to_dict`: Feldlänge
+    zwischen zwei Fugen 2·s, die Endfelder sind kürzer (Fugenlagen in `positions_mm`)."""
+    pos = [0.0, *(x - g.x0 for x in joints), g.length]
+    return {
+        "count": len(pos) - 1,
+        "length_mm": round(F, 3),
+        "total_mm": round(g.length, 3),
+        "target_mm": target,
+        "deviation_mm": round(F - target, 3),
+        "positions_mm": [round(x, 3) for x in pos],
+    }
+
+
+def _finish(ctx, g, g0, fit, n, res, angle_info, reason, start) -> IslandPlan:  # noqa: ANN001
     p = ctx.params
     F, info, pieces, seam, merged = res
     segs = [Segment(k, 0 if k == "outfill" else p.shells, pts, False, LABELS[k]) for k, pts in merged]
-    used = fit_to_length(g.length, F, min_count=n, max_count=n)
+    wall = bool(info.get("wall_contact"))
+    if wall:
+        used = _wall_fit(g, F, fit.target_mm, info["joints_front_x"])
+    else:
+        used = fit_to_length(g.length, F, min_count=n, max_count=n).to_dict()
     legs = [pc for pc in pieces if pc.pulley is None and pc.kind == "web" and pc.length > 1.0]
     angles = [abs(math.degrees(math.atan2(*(pc.points[-1] - pc.points[0])[::-1]))) % 180 for pc in legs]
     meta = {
         **info,
         **angle_info,
-        "fit": used.to_dict(),
+        "fit": used,
         "fields_requested": fit.count,
         "field_length_mm": round(F, 3),
         "hook_radius_mm": round(g.r, 3),
@@ -583,8 +690,11 @@ def _finish(ctx, g, g0, fit, n, res, angle_info, reason) -> IslandPlan:  # noqa:
         **seam,
     }
     notes = []
-    if n != fit.count:
-        notes.append(f"{fit.count} Felder nicht baubar; {n} Felder")
+    if wall:
+        meta["rhombs_requested"] = start
+    if n != start:
+        unit = "Rauten" if wall else "Felder"
+        notes.append(f"{start} {unit} nicht baubar; {n} {unit}")
     if g.overlap < g.overlap_req - 1e-9:
         notes.append(f"Sollüberlappung {g.overlap_req:g} mm > ε·w; {g.overlap:g} mm")
     if g.r < g0.r - 1e-9:
@@ -621,6 +731,7 @@ def _prismatic(ctx: IslandContext, vals: dict[str, Any]) -> IslandPlan:
         "Kopfmodule mit Abschrägung: Fugen an der Schrägseite, darüber U-Formen ohne Überhang."
     ),
     layer_invariant=False,
+    fill_params=("field_length_mm", "node_length_mm", "apex_length_mm"),
 )
 def build(ctx: IslandContext) -> IslandPlan:
     """Prismatischer Querschnitt: `build_plan` (unverändert, je Insel einmal gerechnet). Trägt das

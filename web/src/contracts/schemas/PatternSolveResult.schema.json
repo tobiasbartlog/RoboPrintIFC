@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "PatternSolveAlternative": {
+      "additionalProperties": false,
+      "description": "Gültige Variante ohne Warnungen, deren Füllgrad dem Ziel am nächsten kommt.",
+      "properties": {
+        "changed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fill_ratio": {
+          "type": "number"
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "fill_ratio",
+        "params",
+        "changed"
+      ],
+      "title": "PatternSolveAlternative",
+      "type": "object"
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Antwort von `POST /api/patterns/solve` (`roboprint.patterns.fill.solve_fill`). `params` sind\ndie Werte aller Regler aus `knobs` zum Übernehmen; `range` der kleinste und größte gültige\nFüllgrad der Suche.",
+  "properties": {
+    "alternative": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PatternSolveAlternative"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "nur wenn das Ergebnis Warnungen hat und die Suche eine Variante ohne fand"
+    },
+    "changed": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evaluations": {
+      "type": "integer"
+    },
+    "fill_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "knobs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "message": {
+      "type": "string"
+    },
+    "params": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "integer"
+          }
+        ]
+      },
+      "type": "object"
+    },
+    "pattern": {
+      "type": "string"
+    },
+    "range": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reached": {
+      "type": "boolean"
+    },
+    "target_fill": {
+      "type": "number"
+    },
+    "timing_ms": {
+      "type": "number"
+    },
+    "valid": {
+      "description": "ohne Regelfehler und ohne Rückfall auf ein anderes Muster",
+      "type": "boolean"
+    },
+    "warnings": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "pattern",
+    "target_fill",
+    "fill_ratio",
+    "error",
+    "reached",
+    "valid",
+    "warnings",
+    "params",
+    "knobs",
+    "changed",
+    "range",
+    "alternative",
+    "evaluations",
+    "message",
+    "timing_ms"
+  ],
+  "title": "PatternSolveResult",
+  "type": "object"
+}

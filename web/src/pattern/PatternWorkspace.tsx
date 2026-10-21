@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { PatternPreview } from '../contracts';
 import { ErrorNote } from '../components/common';
 import { usePatternStore } from '../state/patternContext';
-import { contactStyle, LAYER_CHANGE_LABEL, length, mm, num, RULE_TITLE, seconds, segmentStyle, spacingSummary } from '../state/patterns';
+import { contactStyle, duration, LAYER_CHANGE_LABEL, length, mm, num, percent, RULE_TITLE, seconds, segmentStyle, spacingSummary } from '../state/patterns';
 import { PatternSvg } from './PatternSvg';
 
 function Swatch({ color, dashed = false, round = false }: { color: string; dashed?: boolean; round?: boolean }) {
@@ -55,13 +55,13 @@ function Legend({ preview }: { preview: PatternPreview }) {
   );
 }
 
-function Stat({ id, label, value, hint }: { id: string; label: string; value: string; hint?: string }) {
+function Stat({ id, label, value, hint, color }: { id: string; label: string; value: string; hint?: string; color?: string }) {
   return (
     <Paper withBorder p="xs" data-testid={`pat-stat-${id}`}>
       <Text size="xs" c="dimmed">
         {label}
       </Text>
-      <Text fw={700} size="md">
+      <Text fw={700} size="md" c={color}>
         {value}
       </Text>
       {hint ? (
@@ -70,6 +70,63 @@ function Stat({ id, label, value, hint }: { id: string; label: string; value: st
         </Text>
       ) : null}
     </Paper>
+  );
+}
+
+function largestCell(preview: PatternPreview): { area: number; span: number } {
+  const paths = preview.metrics.paths;
+  return {
+    area: Math.max(0, ...paths.map((p) => p.max_cell_area_mm2 ?? 0)),
+    span: Math.max(0, ...paths.map((p) => p.max_cell_span_mm ?? 0)),
+  };
+}
+
+/**
+ * Infokacheln über der Vorschau, beim Scrollen immer sichtbar: Füllgrad, Wandberührung (nur bei
+ * Mustern, die sie melden), Druckzeit, Material, Musterregeln. Farbe nur für den aktuellen Stand.
+ */
+function KeyStats({ preview, stale }: { preview: PatternPreview; stale: boolean }) {
+  const target = usePatternStore((s) => s.fillTarget);
+  const m = preview.metrics;
+  // `?? null`: Ein Server älteren Stands liefert die Felder nicht, die Kacheln zeigen dann „–“
+  const fill = m.fill_ratio ?? null;
+  const cell = largestCell(preview);
+  const gap = m.wall_gap_mm ?? null;
+  const touching = gap !== null && Math.max(...gap) <= 0.05;
+  const errors = preview.violations.filter((v) => v.severity === 'error').length;
+  const warnings = preview.violations.length - errors;
+  const tone = (c: string) => (stale ? undefined : c);
+  const fillHint = [
+    fill !== null ? `Hohlraum ${percent(1 - fill)}` : null,
+    cell.area > 0 ? `größte Zelle ${num(cell.area / 100, 0)} cm²` : null,
+    target !== null ? `Ziel ${num(target, 1)} %` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Box data-testid="pattern-key-stats" style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--mantine-color-body)', paddingBottom: 4 }}>
+      <SimpleGrid cols={{ base: 2, sm: 3, lg: gap ? 5 : 4 }} spacing="xs">
+        <Stat id="fill" label="Füllgrad" value={percent(fill)} hint={fillHint || undefined} />
+        {gap ? (
+          <Stat
+            id="wall"
+            label="Wandberührung"
+            value={touching ? 'berührt' : `Spalt ${mm(Math.max(...gap), 1)}`}
+            hint={touching ? 'äußere Schleifen an beiden Endkappen' : `links ${mm(gap[0], 1)}, rechts ${mm(gap[1], 1)}`}
+            color={tone(touching ? 'green' : 'orange')}
+          />
+        ) : null}
+        <Stat id="time" label="Druckzeit je Schicht" value={seconds(m.print_time_s)} hint={`${duration(m.print_time_per_m_height_s)} je m Wandhöhe, ${num(m.v_print_mm_s, 0)} mm/s`} />
+        <Stat id="material" label="Material je Meter" value={`${num(m.material_l_per_m_layer, 2)} l`} hint={`je m Wand und Schicht, ${num(m.material_l_per_m2, 1)} l/m²`} />
+        <Stat
+          id="rules"
+          label="Musterregeln M1–M7"
+          value={errors ? `${errors} Fehler` : warnings ? `${warnings} ${warnings === 1 ? 'Warnung' : 'Warnungen'}` : 'eingehalten'}
+          hint={errors && warnings ? `dazu ${warnings} ${warnings === 1 ? 'Warnung' : 'Warnungen'}` : stale ? 'Stand der letzten Vorschau' : undefined}
+          color={tone(errors ? 'red' : warnings ? 'orange' : 'green')}
+        />
+      </SimpleGrid>
+    </Box>
   );
 }
 
@@ -82,15 +139,12 @@ function Metrics({ preview }: { preview: PatternPreview }) {
       const cur = byKind.get(k) ?? { count: 0, length_mm: 0 };
       byKind.set(k, { count: cur.count + v.count, length_mm: cur.length_mm + v.length_mm });
     }
-  const cellArea = Math.max(0, ...m.paths.map((p) => p.max_cell_area_mm2 ?? 0));
-  const cellSpan = Math.max(0, ...m.paths.map((p) => p.max_cell_span_mm ?? 0));
+  const { area: cellArea, span: cellSpan } = largestCell(preview);
   const nCells = m.paths.reduce((a, p) => a + p.n_cells, 0);
   const lc = preview.layer_change;
   return (
     <SimpleGrid cols={{ base: 2, sm: 3, xl: 4 }} spacing="xs" data-testid="pattern-metrics">
       <Stat id="length" label="Pfadlänge je Schicht" value={length(m.path_length_mm)} hint={`${m.strands} ${m.strands === 1 ? 'Strang' : 'Stränge'}`} />
-      <Stat id="time" label="Druckzeit je Schicht" value={seconds(m.print_time_s)} hint={`bei ${num(m.v_print_mm_s, 0)} mm/s`} />
-      <Stat id="material" label="Material je Meter" value={`${num(m.material_l_per_m_layer, 2)} l`} hint={`je m Wand und Schicht, ${num(m.material_l_per_m2, 1)} l/m²`} />
       <Stat
         id="cells"
         label="Zellen"
@@ -284,11 +338,13 @@ export function PatternWorkspace() {
                 </Stack>
               </Alert>
             ) : null}
+            <KeyStats preview={preview} stale={busy || error !== null} />
             <Paper withBorder p="xs" style={{ opacity: busy || error ? 0.7 : 1 }}>
               <PatternSvg preview={preview} selectedViolation={selected} />
             </Paper>
             <Legend preview={preview} />
             <FitInfo preview={preview} />
+            <Title order={5}>Weitere Kennzahlen</Title>
             <Metrics preview={preview} />
             <Violations preview={preview} selected={selected} onSelect={setSelected} stale={busy || error !== null} />
           </>

@@ -25,6 +25,7 @@ import numpy as np
 from shapely.geometry import MultiPolygon, Polygon, box
 
 from roboprint.patterns import registry
+from roboprint.patterns.fill import fill_ratio
 from roboprint.patterns.geometry import arc_length, polygons
 from roboprint.patterns.metrics import measure
 from roboprint.patterns.notes import layer_notes
@@ -216,6 +217,15 @@ def _outline_dict(geom: Any) -> dict[str, Any]:
     }
 
 
+def _wall_gap(paths: list[LayerPath]) -> list[float] | None:
+    """Freier Spalt an der linken und rechten Endkappe (`meta["wall_gap_mm"]` der Muster, die das
+    melden, z. B. Fugenwand); bei mehreren Inseln je Seite der größte. None, wenn keins es meldet."""
+    gaps = [lp.meta["wall_gap_mm"] for lp in paths if isinstance(lp.meta.get("wall_gap_mm"), list)]
+    if not gaps:
+        return None
+    return [round(max(float(g[0]) for g in gaps), 2), round(max(float(g[1]) for g in gaps), 2)]
+
+
 def preview(spec: Any = None, outline: Any = None, layer: int = 0) -> dict[str, Any]:
     """Vorschau der Schicht `layer` und der Folgeschicht als JSON-fähiges Dict.
 
@@ -266,6 +276,9 @@ def preview(spec: Any = None, outline: Any = None, layer: int = 0) -> dict[str, 
         else None,
         "cells": [c for m in pm for c in m.cells],
         "shell_coverage": round(min((m.shell_coverage for m in pm), default=1.0), 4),
+        "fill_ratio": None if (fr := fill_ratio(cur, geom, params.w)) is None else round(fr, 4),
+        "wall_gap_mm": _wall_gap(cur),
+        "print_time_per_m_height_s": round(total / params.v_print_mm_s * 1000.0 / params.layer_height_mm, 1),
         "paths": [m.to_dict() for m in pm],
     }
     lc = next((c for c in rep.layer_changes if c["from"] == layer), None)

@@ -118,6 +118,47 @@ nennt die Anpassung. Geht gar nichts, oder ist der Querschnitt kein Rechteck (L,
 das Muster das Grundmuster `shell_chain` und `meta["pattern_fallback"]` nennt den Grund. Inseln
 neben einer Öffnung sind Rechtecke und bekommen je eine eigene Fugenwand.
 
+## Wandberührung (`wall_contact`)
+
+Stand 21.10.2026, Wunsch Tobias: In der Rautenkette berühren die äußeren Rauten die Endkappe nicht.
+Ihre Spitze liegt bei F/4 vom Modulende, der freie Spalt zwischen den Raupen ist
+F/4 + δ/2 − w/2 − w (600 × 200, F = 200: 19,5 mm; 1000 × 300, F = 250: 32 mm).
+
+**Lösung.** Mit `wall_contact` folgt die Teilung aus der Modullänge statt aus der Feldlänge:
+m Rauten, Teilung s = (L − w − δ)/m, Raute i bei x0 + w/2 + δ/2 + h_e + i·s, abwechselnd hinten und
+vorn. Die äußeren Spitzen liegen damit im Kontaktabstand δ vor den Endkappen (Kontakt `shell`),
+benachbarte Spitzen berühren sich wie bisher (Kontakt `node`). m = round((L − w − δ)/(F/2)), die
+Fugen einer Seite liegen 2·s auseinander (`meta.field_length_mm`, `meta.fit`).
+
+**Endraute.** h_e ist die äußere halbe Breite der Endrauten. Symmetrisch wäre h_e = s/2, dann rückt
+der erste Fugenhaken aber so nah an den Eckbogen, dass er nur mit kleinerem Radius passt (M6-Warnungen,
+600 × 200 bei F = 200: r = 27 mm, 50 Warnungen). Deshalb ist h_e mindestens
+r_Ecke + r + d_Fuge/2 − δ/2 + 1 mm (w = 30: 61 mm). Die Endraute ist dann unsymmetrisch, die übrigen
+rücken etwas enger (`meta.end_rhomb_half_mm`, `meta.rhomb_spacing_mm`).
+
+**Gurt.** Mit Gurt setzt `wall_contact` die Endknoten an die Endkappe (wie `end_node = Endkappe`).
+
+**Halten.** Die Bedingung steckt in der Geometrie: Jede andere Einstellung (Knotenlänge,
+Spitzenlänge, Radius, Überlappung, Feldlänge) baut wieder eine berührende Kette. Ist sie mit m Rauten
+nicht baubar, versucht das Muster kleinere Hakenradien und dann weniger Rauten
+(`meta.rhombs_requested`, `meta.adjusted`). `meta.wall_gap_mm` meldet den Spalt an beiden Enden
+(negativ = Überlappung, mit Sollkontakt −1 mm) in beiden Modi; die Vorschau führt ihn als
+`metrics.wall_gap_mm`. Kopfmodule übernehmen Fugenlagen und Feldlänge, ihre Endrauten sind aber
+symmetrisch (s/2), dort bleibt ein Spalt von h_e − s/2.
+
+| Querschnitt, F | ohne: Spalt, Füllgrad, größte Zelle | mit: Rauten, Feldlänge, Füllgrad, größte Zelle | Warnungen |
+|---|---|---|---|
+| 600 × 200, 200 | 19,5 mm, 69,4 %, 40,9 cm² | 5, 209,5 mm, 70,3 %, 27,5 cm² | 0 / 0 |
+| 1000 × 300, 250 | 32,0 mm, 57,5 %, 114,8 cm² | 8, 234,0 mm, 62,0 %, 68,1 cm² | 0 / 0 |
+| 1200 × 365, 300 | 44,5 mm, 49,7 %, 203,6 cm² | 8, 285,3 mm, 53,6 %, 120,9 cm² | 0 / 0 |
+
+| ohne Wandberührung | mit Wandberührung |
+|---|---|
+| ![](bilder/fugenwand_raute_200_ohne_wand_600x200.svg) | ![](bilder/fugenwand_raute_200_wand_600x200.svg) |
+
+Tests: `core/tests/test_patterns_fill.py` (Abstand der Stege zur Endkappe an den Bahnpunkten,
+gemessene Kontakte, Regleränderungen, Gurt, Formel ohne Berührung).
+
 ## Abschrägung (Kopfmodule, S6)
 
 Stand 21.10.2026, Fix-Aufgabe „Fugenwand an Abschrägungen“. Code:
@@ -238,6 +279,7 @@ immer Rauten (in den Fugenlagen der gewählten Variante).
 |---|---|---|---|
 | `field_length_mm` | Feldlänge (Ziel) | 300 | Fugenabstand je Seite; `fit_to_length` teilt die Modullänge in eine ganze Zahl gleicher Felder. Die tatsächliche Länge steht in `meta.fit` und `meta.field_length_mm`. |
 | `web_angle_deg` | Stegwinkel (0 = aus Feldlänge) | 0 | > 0: Die Ziel-Feldlänge folgt per Bisektion aus dem tatsächlichen Tangentenwinkel Haken → Knoten (`meta.web_angle_reached_deg`). |
+| `wall_contact` | Wandberührung an den Enden | aus | an: äußere Rauten bzw. Gurtknoten berühren die Endkappen, Teilung aus der Modullänge (Abschnitt „Wandberührung“) |
 | `belt` | mit Gurt | aus | an: Varianten a/c; aus: Rautenkette (b) |
 | `back_offset` | Rückseite | versetzt | `gespiegelt` / `versetzt` (um F/2) |
 | `end_node` | Knoten im Endfeld | Endkappe | nur Gurt: Knoten des Endfelds an der Kappe (kleinere Endzelle) oder über der Feldmitte |

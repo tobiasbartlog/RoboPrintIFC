@@ -21,6 +21,8 @@ from .api import (
     PatternPresetEntry,
     PatternPreview,
     PatternPreviewRequest,
+    PatternSolveRequest,
+    PatternSolveResult,
     ProjectCreate,
     ProjectCreated,
     ProjectInfo,
@@ -35,7 +37,7 @@ TOP_LEVEL_MODELS: tuple[type[BaseModel], ...] = (
     Summary, Scene, PartArtifact, Toolpath, Trajectory, Scenario,
     Health, Example, ProjectCreate, ProjectCreated, ProjectInfo, JobCreate, JobCreated, JobState,
     PatternCatalog, PatternPreviewRequest, PatternPreview, PatternPresetCreate, PatternPresetEntry,
-    PartPatternReport, PartPatternLayer,
+    PatternSolveRequest, PatternSolveResult, PartPatternReport, PartPatternLayer,
 )  # fmt: skip
 
 

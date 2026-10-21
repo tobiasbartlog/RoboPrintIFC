@@ -37,6 +37,8 @@ export type {
   PatternViolation,
 } from './PatternPreview';
 export type { PatternOutlineBox, PatternOutlinePolygon, PatternPreviewRequest } from './PatternPreviewRequest';
+export type { PatternSolveRequest } from './PatternSolveRequest';
+export type { PatternSolveAlternative, PatternSolveResult } from './PatternSolveResult';
 export type { ProjectCreate } from './ProjectCreate';
 export type { ProjectCreated } from './ProjectCreated';
 export type { ProjectInfo } from './ProjectInfo';

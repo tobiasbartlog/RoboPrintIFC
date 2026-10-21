@@ -426,6 +426,7 @@ _DESC = (
     "Doppelwelle (Kettenglied)",
     params=DOUBLE_PARAMS,
     description="Doppelwelle aus zwei Sinuswellen, Kettenglieder. " + _DESC,
+    fill_params=("wavelength_mm",),
 )
 def build_double_wave(ctx: IslandContext) -> IslandPlan:
     return build_double(ctx, "sinus")
@@ -437,6 +438,7 @@ def build_double_wave(ctx: IslandContext) -> IslandPlan:
     "Waben",
     params=HONEYCOMB_PARAMS,
     description="Waben aus zwei gegenphasigen Trapezwellen, Sechseckzellen. " + _DESC,
+    fill_params=("flank_angle_deg", "round_radius_mm"),
 )
 def build_honeycomb(ctx: IslandContext) -> IslandPlan:
     return build_double(ctx, "waben")

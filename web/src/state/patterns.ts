@@ -10,6 +10,7 @@ import type {
   PatternParamSpec,
   PatternPreviewRequest,
   PatternSegmentKind,
+  PatternSolveRequest,
 } from '../contracts';
 
 export type PatternValue = boolean | number | string | number[] | null;
@@ -84,6 +85,19 @@ export function length(v: number | null | undefined): string {
   return v >= 1000 ? `${num(v / 1000, 2)} m` : `${num(v, 0)} mm`;
 }
 
+/** Anteil 0..1 als Prozent mit deutschem Komma. */
+export function percent(v: number | null | undefined, digits = 1): string {
+  return finite(v) ? `${num(v * 100, digits)} %` : '–';
+}
+
+/** Dauer ab einer Stunde in h und min, sonst wie `seconds`. */
+export function duration(v: number | null | undefined): string {
+  if (!finite(v)) return '–';
+  if (v < 3600) return seconds(v);
+  const h = Math.floor(v / 3600);
+  return `${h} h ${String(Math.round((v - h * 3600) / 60)).padStart(2, '0')} min`;
+}
+
 export function seconds(v: number | null | undefined): string {
   if (!finite(v)) return '–';
   if (v < 60) return `${num(v, 1)} s`;
@@ -127,6 +141,14 @@ export function inRange(v: number, min: number | null | undefined, max: number |
 export function buildRequest(pattern: string, params: PatternValues, outline: OutlineState, layer: number): PatternPreviewRequest {
   const box: PatternOutlineBox = { length_mm: outline.length_mm, thickness_mm: outline.thickness_mm };
   return { pattern, preset: null, params: { ...params }, outline: box, layer };
+}
+
+/** Regler der Wandberührung (Muster mit Endschleifen, z. B. Fugenwand): eigener Schalter im Panel. */
+export const WALL_CONTACT_PARAM = 'wall_contact';
+
+/** Anfrage an `POST /api/patterns/solve`: aktuelle Einstellung und Ziel-Füllgrad (0..1). */
+export function buildSolveRequest(pattern: string, params: PatternValues, outline: OutlineState, layer: number, targetFill: number): PatternSolveRequest {
+  return { ...buildRequest(pattern, params, outline, layer), target_fill: targetFill, knobs: null };
 }
 
 /** Dateiname für den SVG-Export. */

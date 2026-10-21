@@ -74,6 +74,10 @@ export interface PatternMetrics {
   contact_length_mm: number;
   contacts: number;
   contacts_per_m: number;
+  /**
+   * Füllgrad: Anteil des Querschnitts unter Raupen (Vereinigung, Überlappung einmal), 0..1
+   */
+  fill_ratio: number | null;
   joint_spacing_mm: (number | null)[];
   longest_straight_outer_mm: number | null;
   material_l_per_m2: number;
@@ -82,6 +86,10 @@ export interface PatternMetrics {
   min_radius_mm: number | null;
   path_length_mm: number;
   paths: PatternPathMetrics[];
+  /**
+   * Druckzeit je Meter Wandhöhe (Druckzeit je Schicht · 1000 / h)
+   */
+  print_time_per_m_height_s: number | null;
   print_time_s: number;
   /**
    * kleinste Abdeckung des Schalenbereichs über alle Inseln, 0..1
@@ -89,6 +97,10 @@ export interface PatternMetrics {
   shell_coverage: number;
   strands: number;
   v_print_mm_s: number;
+  /**
+   * freier Spalt an der linken und rechten Endkappe (negativ = Überlappung); nur bei Mustern, die ihn melden (Fugenwand)
+   */
+  wall_gap_mm: number[] | null;
 }
 export interface PatternCell {
   area_mm2: number;

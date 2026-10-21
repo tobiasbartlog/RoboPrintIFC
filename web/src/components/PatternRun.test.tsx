@@ -35,6 +35,7 @@ function setup(tweak?: (api: ReturnType<typeof createFakeApi>) => void) {
         family: 'wellen',
         layer_invariant: true,
         params: [{ name: 'wavelength_mm', label: 'Wellenlänge', default: 250, unit: 'mm', minimum: 100, maximum: 500, step: 1, kind: 'float', choices: [], help: '' }],
+        fill_params: ['wavelength_mm'],
       };
       return { ...cat, patterns: [...cat.patterns, sinus] };
     },

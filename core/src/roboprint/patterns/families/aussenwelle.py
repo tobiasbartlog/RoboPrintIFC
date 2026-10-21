@@ -521,6 +521,7 @@ def _area(r: np.ndarray) -> float:
     description="Schale 0 läuft auf den langen Außenseiten als Welle (Sinus oder gerundetes Zickzack) "
     "nach innen, bündig mit der IFC-Fläche; Stoßflächen und Ecken bleiben gerade bzw. gerundet. Die "
     "Amplitude wird so gekappt, dass Schale 1 bzw. das Infill nur mit gewolltem Kontakt berührt wird.",
+    fill_params=("outer_wavelength_mm", "outer_amplitude_mm"),
 )
 def build(ctx: IslandContext) -> IslandPlan:
     ring, meta = wave_ring(ctx)

@@ -30,6 +30,10 @@ export interface PatternParamSpec {
 export interface PatternInfo {
   description: string;
   family: string;
+  /**
+   * Zahlenregler für den Ziel-Füllgrad (grob vor fein); leer = kein Füllgrad-Ziel
+   */
+  fill_params: string[];
   label: string;
   layer_invariant: boolean;
   name: string;

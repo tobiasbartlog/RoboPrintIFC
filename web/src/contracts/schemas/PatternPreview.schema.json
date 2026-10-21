@@ -259,6 +259,18 @@
         "contacts_per_m": {
           "type": "number"
         },
+        "fill_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Füllgrad: Anteil des Querschnitts unter Raupen (Vereinigung, Überlappung einmal), 0..1"
+        },
         "joint_spacing_mm": {
           "items": {
             "anyOf": [
@@ -317,6 +329,18 @@
           },
           "type": "array"
         },
+        "print_time_per_m_height_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Druckzeit je Meter Wandhöhe (Druckzeit je Schicht · 1000 / h)"
+        },
         "print_time_s": {
           "type": "number"
         },
@@ -329,6 +353,21 @@
         },
         "v_print_mm_s": {
           "type": "number"
+        },
+        "wall_gap_mm": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "freier Spalt an der linken und rechten Endkappe (negativ = Überlappung); nur bei Mustern, die ihn melden (Fugenwand)"
         }
       },
       "required": [
@@ -347,6 +386,9 @@
         "min_clearance_mm",
         "shell_coverage",
         "cells",
+        "fill_ratio",
+        "wall_gap_mm",
+        "print_time_per_m_height_s",
         "paths"
       ],
       "title": "PatternMetrics",

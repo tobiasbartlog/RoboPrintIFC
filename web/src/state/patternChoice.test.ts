@@ -21,7 +21,7 @@ async function catalog(): Promise<PatternCatalog> {
     ...base,
     patterns: [
       ...base.patterns,
-      { name: 'sinus', role: 'infill', label: 'Sinuswelle', description: '', family: 'wellen', layer_invariant: true, params: [] },
+      { name: 'sinus', role: 'infill', label: 'Sinuswelle', description: '', family: 'wellen', layer_invariant: true, params: [], fill_params: [] },
     ],
     presets: [
       {
