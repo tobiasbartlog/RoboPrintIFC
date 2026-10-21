@@ -30,7 +30,7 @@ export const PARAM_GROUPS: readonly ParamGroup[] = [
   { id: 'motion', title: 'Bewegung' },
   { id: 'clearance', title: 'Abstände' },
   { id: 'planning', title: 'Bahnplanung' },
-  { id: 'control', title: 'Steuerung & Export' },
+  { id: 'control', title: 'Steuerung' },
 ];
 
 interface BaseParamDef {
@@ -42,6 +42,12 @@ interface BaseParamDef {
   assumption: boolean;
   provisional?: boolean;
   hint?: string;
+  /**
+   * Wählt nur, welches Programm der Export liefert, und gehört nicht zur Rechnung: Der Kern schreibt jedes Modul in
+   * beiden Dialekten (`program.v2.drl`, `program.v3.drl`). Solche Werte stehen nicht in den Druckeinstellungen,
+   * zählen nicht als Änderung und machen keinen Lauf veraltet; gewählt werden sie im Schritt Export.
+   */
+  exportOnly?: boolean;
 }
 
 export interface NumParamDef extends BaseParamDef {
@@ -211,6 +217,7 @@ const STRING_PARAMS: { dialect: Omit<ChoiceParamDef, 'key' | 'default'>; tcp_nam
     basic: true,
     assumption: false,
     hint: 'v2 für Firmware 2.x, v3 für Firmware 3.x',
+    exportOnly: true,
     options: [
       { value: 'v2', label: 'v2' },
       { value: 'v3', label: 'v3' },
@@ -239,6 +246,28 @@ export const PARAMS: readonly ParamDef[] = [
 ];
 
 export const DEFAULT_PARAMS: ParamValues = Object.fromEntries(PARAMS.map((d) => [d.key, d.default]));
+
+/** Einstellungen der Rechnung: alle Parameter außer der Exportwahl (Dialekt). Diese zeigt das Panel in Schritt 2. */
+export const RUN_PARAMS: readonly ParamDef[] = PARAMS.filter((d) => !d.exportOnly);
+
+const EXPORT_KEYS = PARAMS.filter((d) => d.exportOnly).map((d) => d.key);
+
+/** Nur die Werte, die die Rechnung bestimmen (Fingerabdruck des Laufs, Vergleich „Was hat sich geändert?“). */
+export function runValues(values: ParamValues): ParamValues {
+  const out = { ...values };
+  for (const k of EXPORT_KEYS) delete out[k];
+  return out;
+}
+
+/**
+ * `next` mit der Exportwahl aus `current`: Zurücksetzen der Druckeinstellungen oder „Änderungen zurücknehmen“
+ * lassen den im Export gewählten Dialekt stehen.
+ */
+export function keepExportChoice(next: ParamValues, current: ParamValues): ParamValues {
+  const out = { ...next };
+  for (const k of EXPORT_KEYS) if (k in current) out[k] = current[k] as ParamValue;
+  return out;
+}
 
 export function changedKeys(values: ParamValues): string[] {
   return Object.keys(DEFAULT_PARAMS).filter((k) => values[k] !== DEFAULT_PARAMS[k]);
@@ -286,10 +315,10 @@ export function matchesSearch(def: ParamDef, query: string): boolean {
   return words.every((w) => text.includes(w));
 }
 
-/** Eine nichtleere Suche gilt über alle Gruppen und ignoriert den Modus. */
+/** Eine nichtleere Suche gilt über alle Gruppen und ignoriert den Modus. Die Exportwahl steht nicht im Panel. */
 export function visibleParams(mode: ParamMode, query: string): ParamDef[] {
-  if (normalizeSearch(query)) return PARAMS.filter((d) => matchesSearch(d, query));
-  return mode === 'all' ? [...PARAMS] : PARAMS.filter((d) => d.basic);
+  if (normalizeSearch(query)) return RUN_PARAMS.filter((d) => matchesSearch(d, query));
+  return mode === 'all' ? [...RUN_PARAMS] : RUN_PARAMS.filter((d) => d.basic);
 }
 
 export interface GroupView {
@@ -321,7 +350,7 @@ export interface HiddenInfo {
 /** Was im Modus „Grundlegend“ verborgen bleibt; bei Suche oder „Alle“ nichts. */
 export function hiddenInfo(mode: ParamMode, query: string, values: ParamValues): HiddenInfo {
   if (mode === 'all' || normalizeSearch(query)) return { count: 0, changed: 0, changedGroups: [] };
-  const hidden = PARAMS.filter((d) => !d.basic);
+  const hidden = RUN_PARAMS.filter((d) => !d.basic);
   const changed = hidden.filter((d) => isChanged(d, values));
   const changedGroups = PARAM_GROUPS.map((g) => g.id).filter((id) => changed.some((d) => d.group === id));
   return { count: hidden.length, changed: changed.length, changedGroups };

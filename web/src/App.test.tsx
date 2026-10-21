@@ -59,6 +59,11 @@ describe('App', () => {
     expect(screen.getByTestId('side-panel')).toContainElement(screen.getByTestId('collision-title'));
     fireEvent.click(screen.getByTestId('to-export'));
     expect(screen.queryByTestId('player-panel')).toBeNull();
+    // Export: das Programm in der Hauptfläche statt der 3D-Ansicht; Tabelle und ZIP in der Seitenleiste.
+    const drl = await screen.findByTestId('drl-panel');
+    expect(screen.getByTestId('side-panel')).not.toContainElement(drl);
+    expect(screen.getByTestId('side-panel')).toContainElement(screen.getByTestId('export-parts'));
+    await waitFor(() => expect(screen.getByTestId('drl-preview')).toHaveTextContent('Dialekt v2'));
   });
 
   it('Musterwerkstatt ist ein Werkzeug: Knopf öffnet sie, Schritt oder Rückweg führt in den Ablauf', async () => {

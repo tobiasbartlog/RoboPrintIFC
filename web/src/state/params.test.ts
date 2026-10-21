@@ -4,13 +4,16 @@ import {
   DEFAULT_PARAMS,
   PARAMS,
   PARAM_GROUPS,
+  RUN_PARAMS,
   changedKeys,
+  keepExportChoice,
   formatValue,
   groupSummary,
   groupViews,
   hiddenInfo,
   layersPerModule,
   matchesSearch,
+  runValues,
   secondaryLine,
   visibleParams,
   type ParamDef,
@@ -92,7 +95,7 @@ describe('Strang (Verbinder statt Abheben je Ring)', () => {
 });
 
 describe('Sichtbarkeit je Modus', () => {
-  it('zeigt unter „Grundlegend“ 14 von 24 Parametern', () => {
+  it('zeigt unter „Grundlegend“ 13 von 23 Einstellungen; den Dialekt wählt der Export', () => {
     expect(keysOf(visibleParams('basic', ''))).toEqual([
       'layer_height_mm',
       'bead_width_mm',
@@ -107,24 +110,40 @@ describe('Sichtbarkeit je Modus', () => {
       'approach_mm',
       'v_pump_v',
       't_tot_s',
-      'dialect',
     ]);
-    expect(visibleParams('all', '')).toHaveLength(24);
+    expect(visibleParams('all', '')).toHaveLength(23);
+    expect(keysOf(visibleParams('all', ''))).not.toContain('dialect');
+    expect(keysOf([...RUN_PARAMS])).not.toContain('dialect');
   });
 
   it('blendet Gruppen ohne grundlegende Parameter aus', () => {
-    expect(groupViews('basic', '', DEFAULT_PARAMS).map((v) => v.group.id)).toEqual(['layer', 'module', 'speed', 'pump', 'motion', 'control']);
+    // „Steuerung“ hat nur noch den Werkzeugnamen (nicht grundlegend); der Dialekt steht im Export.
+    expect(groupViews('basic', '', DEFAULT_PARAMS).map((v) => v.group.id)).toEqual(['layer', 'module', 'speed', 'pump', 'motion']);
     expect(groupViews('all', '', DEFAULT_PARAMS).map((v) => v.group.id)).toEqual(PARAM_GROUPS.map((g) => g.id));
-    const control = groupViews('basic', '', DEFAULT_PARAMS).find((v) => v.group.id === 'control')!;
-    expect(keysOf(control.params)).toEqual(['dialect']);
+    const control = groupViews('all', '', DEFAULT_PARAMS).find((v) => v.group.id === 'control')!;
+    expect(keysOf(control.params)).toEqual(['tcp_name']);
   });
 
   it('zählt Änderungen je Gruppe nur über die gezeigten Parameter', () => {
     const values = { ...DEFAULT_PARAMS, v_print_mm_s: 80, tcp_name: 'X' };
     const views = groupViews('basic', '', values);
     expect(views.find((v) => v.group.id === 'speed')!.changed).toBe(1);
-    expect(views.find((v) => v.group.id === 'control')!.changed).toBe(0);
+    expect(views.find((v) => v.group.id === 'control')).toBeUndefined();
     expect(groupViews('all', '', values).find((v) => v.group.id === 'control')!.changed).toBe(1);
+    // Ein anderer Dialekt ist keine Änderung der Druckeinstellungen.
+    expect(groupViews('all', '', { ...values, dialect: 'v3' }).find((v) => v.group.id === 'control')!.changed).toBe(1);
+  });
+});
+
+describe('Exportwahl (Dialekt)', () => {
+  it('gehört nicht zur Rechnung: fehlt in den Laufwerten, bleibt beim Zurücksetzen stehen', () => {
+    expect(byKey('dialect').exportOnly).toBe(true);
+    expect(RUN_PARAMS).toHaveLength(PARAMS.length - 1);
+    const values = { ...DEFAULT_PARAMS, dialect: 'v3', v_print_mm_s: 80 };
+    expect(runValues(values)).not.toHaveProperty('dialect');
+    expect(runValues(values).v_print_mm_s).toBe(80);
+    expect(values.dialect).toBe('v3');
+    expect(keepExportChoice(DEFAULT_PARAMS, values)).toEqual({ ...DEFAULT_PARAMS, dialect: 'v3' });
   });
 });
 
@@ -163,7 +182,8 @@ describe('Suche', () => {
   it('ignoriert den Modus und verlangt jedes Wort', () => {
     expect(keysOf(visibleParams('basic', 'soll druckstand'))).toEqual(['d_target_printed_mm']);
     expect(visibleParams('all', 'gibt es nicht')).toEqual([]);
-    expect(visibleParams('basic', '   ')).toHaveLength(14);
+    expect(visibleParams('basic', '   ')).toHaveLength(13);
+    expect(visibleParams('basic', 'dialekt')).toEqual([]);
     expect(matchesSearch(byKey('tcp_name'), 'steuerung')).toBe(true);
   });
 
@@ -194,7 +214,7 @@ describe('Kurzfassung und Werte', () => {
   });
 
   it('setzt die Kurzfassung in groupViews aus den gezeigten Parametern', () => {
-    expect(groupViews('basic', '', DEFAULT_PARAMS).find((g) => g.group.id === 'control')!.summary).toBe('DRL v2');
+    expect(groupViews('all', '', DEFAULT_PARAMS).find((g) => g.group.id === 'control')!.summary).toBe('FGC_30GUT');
   });
 
   it('formatiert Werte deutsch mit Einheit', () => {

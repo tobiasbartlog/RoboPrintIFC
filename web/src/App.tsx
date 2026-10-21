@@ -3,6 +3,7 @@ import { Notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppHeader, HEADER_HEIGHT } from './components/AppHeader';
 import { DecomposeStep } from './components/DecomposeStep';
+import { DrlPanel } from './components/DrlPanel';
 import { ExportStep } from './components/ExportStep';
 import { ArrowLeftIcon } from './components/icons';
 import { JobNotifier } from './components/JobNotifier';
@@ -188,6 +189,8 @@ function Shell({ initialView }: { initialView: View }) {
                   <ModuleMinimap />
                   <SceneLoading />
                   <JobProgressCard />
+                  {/* Schritt 4: das Programm statt der 3D-Ansicht (darüber gelegt, die Szene bleibt geladen). */}
+                  <DrlPanel />
                 </>
               )}
             </Box>

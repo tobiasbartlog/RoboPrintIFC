@@ -26,7 +26,9 @@ describe('ParamsPanel', () => {
     expect(screen.queryByTestId('param-group-clearance')).toBeNull();
     expect(groupOpen('layer')).toBe(false);
     expect(screen.getByTestId('param-summary-layer')).toHaveTextContent('10 mm · 30 mm · 2 Schalen');
-    expect(screen.getByTestId('param-summary-control')).toHaveTextContent('DRL v2');
+    // Den Dialekt wählt der Export; „Steuerung“ (Werkzeugname) steht nur unter „Alle“.
+    expect(screen.queryByTestId('param-group-control')).toBeNull();
+    expect(screen.queryByTestId('param-dialect')).toBeNull();
     expect(screen.getByTestId('param-hidden-note')).toHaveTextContent('10 weitere Parameter unter „Alle“');
     expect(screen.queryByTestId('params-reset-all')).toBeNull();
     expect(screen.getByTestId('param-assumption-t_tot_s')).toHaveTextContent('vorläufig');

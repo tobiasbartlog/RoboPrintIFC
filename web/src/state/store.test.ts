@@ -86,10 +86,13 @@ describe('Store gegen Fake-API', () => {
     store.getState().setParam('v_print_mm_s', 120);
     store.getState().setPatternChoice({ layer_order: 'alternate' });
     store.getState().selectWall('duenn');
+    store.getState().setParam('dialect', 'v3');
     expect(selectStatuses(store.getState()).decompose).toBe('veraltet');
     store.getState().revertToRun();
     const s = store.getState();
     expect(s.params.v_print_mm_s).toBe(100);
+    // Der im Export gewählte Dialekt bleibt; er gehört nicht zum Lauf.
+    expect(s.params.dialect).toBe('v3');
     expect(s.patternChoice.layer_order).toBe('');
     expect(s.wallId).toBe('box');
     expect(selectStatuses(s).decompose).toBe('aktuell');
@@ -103,6 +106,33 @@ describe('Store gegen Fake-API', () => {
     store.getState().replaceParams(before);
     expect(store.getState().params.v_print_mm_s).toBe(120);
     expect(store.getState().params).not.toBe(before);
+  });
+
+  it('„Alle zurücksetzen“ lässt den Dialekt des Exports stehen', async () => {
+    const store = await ready();
+    store.getState().setParam('v_print_mm_s', 120);
+    store.getState().setParam('dialect', 'v3');
+    store.getState().resetParams();
+    expect(store.getState().params.v_print_mm_s).toBe(100);
+    expect(store.getState().params.dialect).toBe('v3');
+  });
+
+  it('DRL-Programme: ein Abruf je Modul und Dialekt, Fehler werden nicht gemerkt', async () => {
+    const api = createFakeApi({ mode: 'ok', polls: 1 });
+    const store = createAppStore(api, { pollMs: 1 });
+    await expect(store.getState().loadDrl('P01', 'v2')).rejects.toThrow('Kein Lauf');
+    await store.getState().openRun('run_demo');
+    const load = vi.spyOn(api, 'loadRun');
+    const a = await store.getState().loadDrl('P01', 'v2');
+    const b = await store.getState().loadDrl('P01', 'v2');
+    const c = await store.getState().loadDrl('P01', 'v3');
+    expect(a).toBe(b);
+    expect(c).toContain('Dialekt v3');
+    expect(load.mock.calls.map((x) => x[1])).toEqual(['parts/P01/program.v2.drl', 'parts/P01/program.v3.drl']);
+    load.mockRejectedValueOnce(new Error('HTTP 500'));
+    await expect(store.getState().loadDrl('P02', 'v2')).rejects.toThrow('HTTP 500');
+    load.mockResolvedValueOnce('# P02');
+    await expect(store.getState().loadDrl('P02', 'v2')).resolves.toBe('# P02');
   });
 
   it('Startprüfung: erreichbar, nicht erreichbar, keine Antwort', async () => {

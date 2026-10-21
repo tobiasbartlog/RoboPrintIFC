@@ -1302,3 +1302,85 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
   übernehmen“, „Für Lauf übernehmen“ im festen Fuß, Kern-Rennen beim Abbrechen in `api_jobs.py`. Lokal laufen API
   (127.0.0.1:8765) und Vite ([::1]:5173) aus `scripts/dev.ps1` weiter (nicht angefasst); mein Vite auf
   127.0.0.1:5173 ist beendet.
+
+### 2026-10-21 18:40 Viewer-UX: Export mit Dialekt, Tabelle und ZIP (Paket 4)
+
+- **Dialekt im Export, ohne „veraltet“:** Der Kern schreibt jedes Modul in beiden Dialekten
+  (`program.v2.drl`, `program.v3.drl`, `drl.DIALECTS`); `params.dialect` liest er nicht. Deshalb ist der Dialekt
+  jetzt eine reine Exportwahl: `ParamDef.exportOnly` (nur `dialect`), `RUN_PARAMS` (alle übrigen), `runValues`
+  und `keepExportChoice` in `state/params.ts`. Der Fingerabdruck des Laufs (`stepper.basisKey`), „Was hat sich
+  geändert?“ (`staleDiff`), die Einstellungszeile und „Geändert“ des Laufs (`runResult`), „Alle zurücksetzen“ und
+  „Änderungen zurücknehmen“ lassen ihn aus. Es bleibt **eine** Quelle (`params.dialect`, Standard v2 nach SPEC §10);
+  gewählt wird sie nur noch im Export (SegmentedControl „v2 · Firmware 2.x“ / „v3 · Firmware 3.x“,
+  `export-dialect`). In den Druckeinstellungen von Schritt 2 steht er nicht mehr; die Gruppe heißt jetzt
+  „Steuerung“ (nur Werkzeugname, unter „Alle“), die Zeile „Dialekt“ in „Dieser Lauf“ entfällt, ebenso der alte
+  Hinweis, der zurück in Schritt 2 schickte. Die Variante „eigener Export-Zustand, aus `params.dialect`
+  übernommen“ hätte zwei Quellen ergeben, und ein Wechsel in Schritt 2 hätte weiter grundlos „veraltet“ gesetzt.
+  `params.ts` behält `dialect` in `PARAMS` und `STRING_DEFAULTS` (der Kern-Test liest die Datei; Jobs schicken den
+  Wert weiter mit, er schadet nicht).
+- **Seitenleiste** (`components/ExportStep.tsx`, Fuß `ExportAll`): Steuerung, „Programme je Modul“
+  (`components/ExportTable.tsx`, Mantine-Table: Modul mit Statusbadge darunter, Druckzeit, Vorschau, Herunterladen
+  im gewählten Dialekt), „Punkte für Grasshopper“ als eigener Kasten (`PointsExport`, Knopf „CSV, alle Module“
+  bzw. „CSV, P01“), „Vor dem ersten Druck“ und „Annahmen in diesem Lauf“ (`components/ExportChecklist.tsx`).
+  Nicht machbare Module: Herunterladen gesperrt, darunter eine Zeile „Nicht drucken: Glied 3 ↔ Tisch zu nah
+  (−207,3 mm), erstmals bei 0:02,7 min.“ mit „In der Simulation ansehen“ (springt pausiert zur Ursache); die
+  Vorschau bleibt möglich. Lange IDs (house_right_front_r0_c0) brechen an Unterstrichen. Über zehn Module zeigt
+  die Tabelle acht plus alle gesperrten und das gewählte, den Rest hinter „alle n zeigen“. Ist der Lauf veraltet,
+  sagt der Hinweis unter dem ZIP-Knopf, dass die Programme zum Stand des letzten Laufs gehören.
+- **DRL-Vorschau in der Hauptfläche** (`components/DrlPanel.tsx`, in `App.tsx` über die Szene gelegt, die Szene
+  bleibt geladen): „Vorschau P01 · Dialekt v2“, Dateiname, Kopfkommentar-, Zeilen- und Größenangabe, Dialektwahl
+  (dieselbe Quelle), „Kopieren“ mit „Kopiert“, „Herunterladen“ mit „Gespeichert“. Text mit Zeilennummern in
+  eigenem Scrollkasten (Nummern bleiben beim waagerechten Scrollen stehen), Kopfkommentar gedämpft; ein Programm
+  mit 14.335 Zeilen und 1,9 MB sind zwei Textknoten, kein DOM je Zeile. Beim Wechsel bleibt der alte Text gedämpft
+  stehen, die Ladeanzeige kommt erst nach 0,3 s, ein Ladefehler zeigt „Erneut versuchen“ (`drl-error`). Nicht
+  machbar: roter Hinweis über dem Text, Herunterladen gesperrt.
+- **ZIP:** `state/zip.ts` (aus 1a: STORE, CRC-32, UTF-8-Namen, lokale Köpfe, Zentralverzeichnis, Endsatz) bekam
+  einen Test, der die lokalen Köpfe der Reihe nach liest und Offsets, Größen, CRC und Inhalt gegen Zentralverzeichnis
+  und Endsatz prüft (Binärdaten, 190 KB Text, leere Datei). Namen jetzt `<Szenario>_<Modul>.<Dialekt>.drl` in
+  `<Szenario>_<Dialekt>.zip` (`state/exportPlan.ts`, Pfade bereinigt: `verify/S1` → `verify_S1`). Nur machbare
+  Module. Während des Packens „ZIP wird gepackt … 4/12“ mit Balken und „Abbrechen“ (ab 0,3 s), danach die Meldung
+  „ZIP gespeichert“ (Erfolg, 5 s). Ein echtes ZIP aus local/giebel_spot_h1000 (12 × 1,9 MB) besteht
+  `zipfile.testzip()` und enthält die Programme byte-gleich.
+- **Vor dem ersten Druck** (Haken für die Sitzung im Store, `exportChecks`; sie sperren nichts): Trockenlauf ohne
+  Material mit 10–20 %, Firmware passt zum Dialekt (Haken je Dialekt), Werkzeug „FGC_30GUT“ angelegt (Position
+  (134, 0, 73) mm, 90° um Flansch-Y), Annahmen im Programmkopf bestätigt (Zahl der „(A)“-Werte), Arbeitsbereich
+  frei und Not-Halt griffbereit. Quellen: Kopf jedes DRL-Programms und SPEC §13. `export-dry-run-note` sitzt auf
+  dem Trockenlauf-Punkt.
+- Store: `state/exportSlice.ts` (`exportPart`, `exportChecks`, `loadDrl` mit Zwischenspeicher der letzten acht
+  Programme; Fehler werden nicht gemerkt). Rein und getestet: `state/exportPlan.ts` (Dialekt, Dateinamen,
+  `programRows` mit Grund in Klartext, `previewPart`, `visibleRows`, `drlInfo`, `splitHeader`, `formatSize`,
+  `preflightItems`, `countAssumptions`). Neue Icons `EyeIcon`, `FileCodeIcon`; `CopyButton` mit Größe und Variante.
+- Testids: `export-part-<id>` (Zeile, `data-selected`, `data-printable`), `export-warning-<id>`, `export-parts`,
+  `export-error`, `export-dry-run-note`, `export-assumptions`, `export-all*`, `drl-preview`, `drl-copy`,
+  `drl-header-count` bleiben (Vorschau, Kopieren und Kopfzahl jetzt in der Hauptfläche). `download-<id>-<d>` ist
+  der Knopf der Zeile im gewählten Dialekt. `view-<id>-<d>` sind jetzt die Segmente der Dialektwahl im Kopf der
+  Vorschau (sie zeigen das Modul in diesem Dialekt; G6 und shell klicken `view-…-v3` und sehen die v3-Vorschau).
+  Neu: `export-dialect`, `preview-<id>`, `export-status-<id>`, `export-inspect-<id>`, `export-parts-more`,
+  `drl-panel` (`data-part`, `data-dialect`, `data-ready`), `drl-title`, `drl-meta`, `drl-dialect`,
+  `drl-download`, `drl-scroll`, `drl-loading`, `drl-blocked`, `drl-error`, `export-all-progress`,
+  `export-all-cancel`, `toast-zip`, `export-checklist`, `export-checklist-count`, `export-check-<id>`. Keine
+  e2e-Spec geändert.
+- Tests: neu `state/exportPlan.test.ts`, `components/ExportStep.test.tsx` (Dialekt ohne „veraltet“, beide
+  Dialektwahlen, Einzel- und Vorschau-Download, nicht machbar, Ladefehler mit Erneut, Kopieren, ZIP-Inhalt aus dem
+  Blob zurückgelesen samt Meldung, Haken je Sitzung und Dialekt). Erweitert: `zip.test.ts`, `params.test.ts`,
+  `stepper.test.ts`, `staleDiff.test.ts`, `store.test.ts` (Zurücksetzen und Zurücknehmen behalten den Dialekt,
+  Zwischenspeicher), `App.test.tsx` (Vorschau in der Hauptfläche, Tabelle in der Seitenleiste). Angepasst wegen
+  des Umbaus: `ParamsPanel.test.tsx` und `params.test.ts` (Dialekt nicht mehr im Panel, Gruppe „Steuerung“ nur
+  unter „Alle“).
+- Prüfung lokal: web lint und typecheck grün; vitest 43 Dateien/318 Tests grün (die neuen Testdateien ohne
+  act-Warnung). e2e shell, params, player, scene, start, muster, muster-ablauf, muster-fuellung (13) grün, Fake
+  gegen meinen Vite (127.0.0.1:5173), echte API über dev.ps1 (8765). G6 (`g6.spec.ts` unverändert) lokal 3/3 grün
+  mit `G6_RUN_S1=local/S1 G6_RUN_S3=local/S3`; die g6-Screenshots danach zurückgesetzt, nur `4-export.png` (shell)
+  ist neu. Sichtprüfung 1440 × 900 hell und dunkel, dazu 1280 × 800: ?fake=1 (nicht machbar), ?fake=ok (v3
+  gewählt, Haken, Kopieren, ZIP mit Meldung), veraltet, local/giebel_spot_h1000 (12 Module, alle zeigen,
+  ZIP-Fortschritt mit gedrosselten Antworten), local/S3 (Kollision, waagerecht gescrollt). Kein horizontaler
+  Überlauf. Behoben beim Sichten: Der Kopf der Vorschau brach die Knöpfe unter den Titel (jetzt Knöpfe in der
+  Titelzeile, Angaben darunter); lange Modul-IDs brachen mitten im Wort, und „machbar mit Warnung“ wurde
+  abgeschnitten (Status jetzt unter der ID).
+- Offen: G6 im nächsten Cloud-verify mit `verify/S1` und `verify/S3` bestätigen (lokal grün mit `local/*`).
+  „Kopieren“ meldet im kopflosen Browser „Kopieren nicht möglich“ (keine Zwischenablage-Berechtigung); im echten
+  Browser auf localhost geht es. `dialect` im Job ist für den Kern bedeutungslos (er schreibt immer beide
+  Programme) und könnte dort entfallen; nicht Teil dieses Pakets. Noch offen aus früheren Paketen:
+  Werkstatt-Vorgabe „aus Wand übernehmen“, „Für Lauf übernehmen“ im festen Fuß, „Düse folgen“ und „Kamera
+  zurücksetzen“, Kern-Rennen beim Abbrechen in `api_jobs.py`. Lokal laufen API (127.0.0.1:8765) und Vite
+  ([::1]:5173) aus `scripts/dev.ps1` weiter (nicht angefasst); mein Vite auf 127.0.0.1:5173 ist beendet.

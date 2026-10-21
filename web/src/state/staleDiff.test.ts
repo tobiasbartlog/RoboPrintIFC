@@ -48,6 +48,10 @@ describe('Was hat sich seit der Rechnung geändert?', () => {
     ]);
   });
 
+  it('der Dialekt erscheint nie: Er ist eine Wahl im Export, keine Einstellung des Laufs', () => {
+    expect(staleChanges(basis, now({ params: { ...DEFAULT_PARAMS, dialect: 'v3' } }), ctx)).toEqual([]);
+  });
+
   it('Musterbeschriftung aus dem Katalog, sobald er da ist', () => {
     const catalog = { patterns: [{ name: 'sinus', label: 'Sinuswelle' }], presets: [] } as unknown as NonNullable<Parameters<typeof staleChanges>[2]['catalog']>;
     const changes = staleChanges(basis, now({ pattern: { ...DEFAULT_PATTERN, infill_pattern: 'sinus' } }), { ...ctx, catalog });

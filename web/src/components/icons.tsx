@@ -288,3 +288,25 @@ export function KeyboardIcon({ size = 16 }: IconProps) {
     </Svg>
   );
 }
+
+/** Vorschau: Auge. */
+export function EyeIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size} strokeWidth={2}>
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6" />
+    </Svg>
+  );
+}
+
+/** Programm (Datei mit Codezeilen). */
+export function FileCodeIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+      <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z" />
+      <path d="M10 13l-1 2l1 2" />
+      <path d="M14 13l1 2l-1 2" />
+    </Svg>
+  );
+}

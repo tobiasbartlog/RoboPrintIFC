@@ -4,7 +4,7 @@
  */
 import type { Cause, PartEntry, PatternCatalog, TrajectorySummary } from '../contracts';
 import { clock, linkLabel, mm, obstacleLabel } from '../player/labels';
-import { countChanged, isChanged, PARAMS, type ParamValues } from './params';
+import { countChanged, isChanged, RUN_PARAMS, type ParamValues } from './params';
 import { choiceLabel, DEFAULT_PATTERN, LAYER_ORDER_OPTIONS, paramsOf, type PatternChoice } from './patternChoice';
 import { paramChangeText } from './staleDiff';
 
@@ -110,12 +110,12 @@ export function settingsLine(params: ParamValues, pattern: PatternChoice = DEFAU
   if (pattern.layer_order) parts.push(LAYER_ORDER_OPTIONS.find((o) => o.value === pattern.layer_order)?.label ?? pattern.layer_order);
   const regler = Object.keys(paramsOf(pattern)).length;
   if (regler) parts.push(`${regler} Musterregler angepasst`);
-  const n = countChanged(PARAMS, params);
+  const n = countChanged(RUN_PARAMS, params);
   parts.push(n ? `${n} ${n === 1 ? 'Einstellung' : 'Einstellungen'} geändert` : 'Standard-Einstellungen');
   return parts.join(' · ');
 }
 
 /** Druckeinstellungen, die vom Standard abweichen, je eine Zeile („Druckgeschwindigkeit 100 → 120 mm/s“). */
 export function changedFromDefault(params: ParamValues): string[] {
-  return PARAMS.filter((d) => isChanged(d, params)).map((d) => paramChangeText(d, d.default, params[d.key]));
+  return RUN_PARAMS.filter((d) => isChanged(d, params)).map((d) => paramChangeText(d, d.default, params[d.key]));
 }

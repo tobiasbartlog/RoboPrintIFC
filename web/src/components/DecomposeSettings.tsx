@@ -109,9 +109,6 @@ export function SettingsLocked() {
               <Text size="sm">bis {height.toLocaleString('de-DE')} mm hoch</Text>
             </Row>
           ) : null}
-          <Row term="Dialekt">
-            <Text size="sm">DRL {String(params.dialect)}</Text>
-          </Row>
         </Box>
       </Stack>
     </>

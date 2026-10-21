@@ -4,7 +4,7 @@
  * („Druckgeschwindigkeit 100 → 120 mm/s“). Reine Funktionen, kein Store.
  */
 import type { PatternCatalog } from '../contracts';
-import { PARAMS, type ParamDef, type ParamValue, type ParamValues } from './params';
+import { RUN_PARAMS, type ParamDef, type ParamValue, type ParamValues } from './params';
 import { choiceLabel, DEFAULT_PATTERN, LAYER_ORDER_OPTIONS, paramsOf, type PatternChoice } from './patternChoice';
 import type { RunBasis } from './stepper';
 
@@ -76,7 +76,8 @@ export function staleChanges(basis: RunBasis, now: CurrentSettings, ctx: DiffCon
     out.push({ key: 'wall', text: `Wand: ${name(basis.wallId)} → ${name(now.wallId)}` });
   }
   out.push(...patternChanges(basis.pattern ?? DEFAULT_PATTERN, now.pattern, ctx.catalog));
-  for (const def of PARAMS) {
+  // Die Exportwahl (Dialekt) ist keine Einstellung des Laufs und erscheint hier nie.
+  for (const def of RUN_PARAMS) {
     const from = basis.params[def.key];
     const to = now.params[def.key];
     if (from !== to) out.push({ key: def.key, text: paramChangeText(def, from, to) });

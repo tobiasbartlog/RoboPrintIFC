@@ -6,10 +6,11 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Example, JobState, PartArtifact, PartPatternLayer, PartPatternReport, ProjectInfo, Summary, TrajectorySummary } from '../contracts';
 import type { ApiPort, PointsFrame, WallFrame } from './apiPort';
+import { createExportSlice, type ExportSlice } from './exportSlice';
 import { doneOutcome, type JobOutcome } from './jobOutcome';
 import { observe, startTimeline, type JobTimeline } from './jobTiming';
 import { createPlaybackSlice, type PlaybackSlice } from './playback';
-import { DEFAULT_PARAMS, type ParamValue, type ParamValues } from './params';
+import { DEFAULT_PARAMS, keepExportChoice, type ParamValue, type ParamValues } from './params';
 import { DEFAULT_PATTERN, jobPatternParams, type PatternChoice } from './patternChoice';
 import { makeBasis, stepBlockedReason, stepStatuses, type RunBasis, type StepId, type StepInputs, type StepStatus } from './stepper';
 
@@ -34,7 +35,7 @@ export interface JobSlice {
 /** Erreichbarkeit des Rechenkerns beim Start: noch unbekannt, erreichbar, nicht erreichbar. */
 export type Connection = 'unknown' | 'ok' | 'down';
 
-export interface AppState extends PlaybackSlice {
+export interface AppState extends PlaybackSlice, ExportSlice {
   // Verbindung zum Rechenkern (Startprüfung)
   connection: Connection;
   /** Eine Prüfung läuft gerade (auch beim erneuten Versuch, während `connection` noch `down` ist). */
@@ -164,6 +165,7 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
 
   return createStore<AppState>()((set, get) => {
     const playback = createPlaybackSlice(set, get, api);
+    const exporting = createExportSlice(set, get, api);
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     async function openProject(load: () => Promise<ProjectInfo>, name: string) {
@@ -256,13 +258,14 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
       params: { ...DEFAULT_PARAMS },
       setParam: (key, value) => set((s) => ({ params: { ...s.params, [key]: value } })),
       resetParam: (key) => set((s) => ({ params: { ...s.params, [key]: DEFAULT_PARAMS[key] as ParamValue } })),
-      resetParams: () => set({ params: { ...DEFAULT_PARAMS } }),
+      // Der im Export gewählte Dialekt ist keine Druckeinstellung und bleibt stehen.
+      resetParams: () => set((s) => ({ params: keepExportChoice(DEFAULT_PARAMS, s.params) })),
       replaceParams: (values) => set({ params: { ...values } }),
       revertToRun: () => {
         const { run, project } = get();
         const b = run?.basis;
         if (!b || b.direct || !b.params || b.projectId !== project?.project_id) return;
-        set({ params: { ...b.params }, patternChoice: { ...(b.pattern ?? DEFAULT_PATTERN) }, wallId: b.wallId });
+        set((s) => ({ params: keepExportChoice(b.params!, s.params), patternChoice: { ...(b.pattern ?? DEFAULT_PATTERN) }, wallId: b.wallId }));
       },
       settingsOpen: false,
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
@@ -407,6 +410,7 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
       setT: (t) => set({ t }),
 
       ...playback,
+      ...exporting,
     };
   });
 }

@@ -25,7 +25,7 @@ import {
   layersPerModule,
   normalizeSearch,
   secondaryLine,
-  PARAMS,
+  RUN_PARAMS,
   type ParamDef,
   type ParamMode,
   type ParamValues,
@@ -254,7 +254,7 @@ export function ParamsPanel() {
   const views = groupViews(mode, query, params);
   const hits = views.reduce((n, v) => n + v.params.length, 0);
   const hidden = hiddenInfo(mode, query, params);
-  const nChanged = countChanged(PARAMS, params);
+  const nChanged = countChanged(RUN_PARAMS, params);
   const layers = layersPerModule(params);
 
   // Die Bestätigung am Knopf verschwindet nach kurzer Zeit oder sobald wieder etwas geändert wird.

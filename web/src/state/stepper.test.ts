@@ -30,6 +30,15 @@ describe('Stepper-Logik', () => {
     expect(isRunStale({ ...i, params: { ...DEFAULT_PARAMS } })).toBe(false);
   });
 
+  it('Dialekt wechseln macht den Lauf nicht veraltet: Jeder Lauf enthält beide Programme', () => {
+    const i: StepInputs = { projectId: 'p', wallId: 'w', params: { ...DEFAULT_PARAMS }, runBasis: makeBasis('p', 'w', DEFAULT_PARAMS) };
+    expect(isRunStale({ ...i, params: { ...DEFAULT_PARAMS, dialect: 'v3' } })).toBe(false);
+    expect(stepStatuses({ ...i, params: { ...DEFAULT_PARAMS, dialect: 'v3' } }).export).toBe('aktuell');
+    // Ein Lauf, der mit v3 gestartet wurde, passt ebenso zu v2.
+    const v3 = { ...i, runBasis: makeBasis('p', 'w', { ...DEFAULT_PARAMS, dialect: 'v3' }) };
+    expect(isRunStale(v3)).toBe(false);
+  });
+
   it('direkt geöffneter Lauf: Zerlegen ist ohne Modell betretbar (kein Grün auf gesperrtem Schritt)', () => {
     const i: StepInputs = { ...base, runBasis: { projectId: '', wallId: '', paramsKey: '', direct: true } };
     expect(stepStatuses(i)).toMatchObject({ model: 'fehlt', decompose: 'aktuell' });

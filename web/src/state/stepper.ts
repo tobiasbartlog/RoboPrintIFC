@@ -1,6 +1,6 @@
 /** Reine Stepper- und Veraltet-Logik (kein DOM, kein Store). */
 import type { ParamValues } from './params';
-import { paramsKey } from './params';
+import { paramsKey, runValues } from './params';
 import { DEFAULT_PATTERN, type PatternChoice } from './patternChoice';
 
 export const STEP_IDS = ['model', 'decompose', 'simulation', 'export'] as const;
@@ -35,9 +35,12 @@ export interface StepInputs {
   runBasis: RunBasis | null;
 }
 
-/** Fingerabdruck aus Parametern und Musterwahl. */
+/**
+ * Fingerabdruck aus Parametern und Musterwahl. Die Exportwahl (Dialekt) zählt nicht: Jeder Lauf enthält beide
+ * Programme, ein anderer Dialekt braucht keine neue Rechnung.
+ */
 function basisKey(params: ParamValues, pattern: PatternChoice = DEFAULT_PATTERN): string {
-  return paramsKey({ ...params, ...pattern });
+  return paramsKey({ ...runValues(params), ...pattern });
 }
 
 export function makeBasis(projectId: string, wallId: string, params: ParamValues, pattern: PatternChoice = DEFAULT_PATTERN): RunBasis {

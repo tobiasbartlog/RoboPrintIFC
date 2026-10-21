@@ -144,14 +144,29 @@ export function EmptyState({ icon, title, text, action, testid }: { icon: ReactN
 }
 
 /** Kopieren mit Bestätigung am Knopf („Kopiert“ für 2 s). */
-export function CopyButton({ text, testid, label = 'Kopieren' }: { text: string; testid: string; label?: string }) {
+export function CopyButton({
+  text,
+  testid,
+  label = 'Kopieren',
+  size = 'compact-xs',
+  variant = 'subtle',
+  disabled = false,
+}: {
+  text: string;
+  testid: string;
+  label?: string;
+  size?: string;
+  variant?: 'subtle' | 'default';
+  disabled?: boolean;
+}) {
   const { active, flash } = useFlash();
   const done = active === 'ok';
   const failed = active === 'fail';
   return (
     <Button
-      size="compact-xs"
-      variant={done ? 'light' : 'subtle'}
+      size={size}
+      disabled={disabled}
+      variant={done ? 'light' : variant}
       color={done ? 'green' : failed ? 'red' : undefined}
       leftSection={done ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
       onClick={() => {
