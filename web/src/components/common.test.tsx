@@ -90,6 +90,18 @@ describe('StaleBanner: was sich geändert hat, Neu prüfen, Zurücknehmen', () =
     expect(isJobRunning(store.getState())).toBe(true);
     expect(screen.queryByTestId('stale-recheck')).toBeNull();
   });
+
+  it('ungültige Einstellung: „Neu prüfen“ gesperrt wie im Fuß von Schritt 2, der Weg öffnet die Einstellungen', async () => {
+    const store = await withRun();
+    store.getState().setStep('simulation');
+    render(wrap(<StaleBanner />, store));
+    act(() => store.getState().setParam('v_print_mm_s', 0));
+    expect(screen.getByTestId('stale-recheck')).toBeDisabled();
+    expect(screen.getByTestId('stale-recheck-reason')).toHaveTextContent('Erst die Druckeinstellungen korrigieren: Druckgeschwindigkeit. Zu Zerlegen & prüfen');
+    fireEvent.click(screen.getByTestId('stale-recheck-reason-goto'));
+    expect(store.getState()).toMatchObject({ step: 'decompose', settingsOpen: true });
+    expect(isJobRunning(store.getState())).toBe(false);
+  });
 });
 
 describe('CopyButton: „Kopiert“ am Knopf', () => {

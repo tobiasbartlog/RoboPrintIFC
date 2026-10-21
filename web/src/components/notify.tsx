@@ -26,6 +26,8 @@ const ICON: Record<ToastKind, ReactNode> = {
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  /** Meldung bleibt nach dem Klick stehen, z. B. „Jetzt versuchen“, solange der Zustand andauert. */
+  keep?: boolean;
 }
 
 export interface ToastSpec {
@@ -49,7 +51,7 @@ let counter = 0;
 function ToastBody({ id, spec }: { id: string; spec: ToastSpec }) {
   const [open, setOpen] = useState(false);
   const run = (a: ToastAction) => () => {
-    notifications.hide(id);
+    if (!a.keep) notifications.hide(id);
     a.onClick();
   };
   const testid = spec.testid ?? `toast-${spec.kind}`;

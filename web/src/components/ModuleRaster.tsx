@@ -1,5 +1,5 @@
 import { Box, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { fmt } from '../player/labels';
 import { groupParts } from '../state/partGroups';
 import { CATEGORY_HINT, CATEGORY_LABEL, distanceText, moduleCategory, type ModuleCategory } from '../state/runResult';
@@ -75,14 +75,25 @@ interface RasterProps {
   compact?: boolean;
 }
 
+/** Fokus per Tastatur (nicht nach Mausklick): wie `:focus-visible`; ohne Unterstützung zählt jeder Fokus. */
+function keyboardFocus(e: FocusEvent<Element>): boolean {
+  try {
+    return e.currentTarget.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Module in Wandansicht (Ebene x–z von L), gefärbt nach Kategorie; unerreichbar grau schraffiert, veraltet grau.
- * Klick oder Enter wählt das Modul.
+ * Klick oder Enter wählt das Modul. Die Zelle mit Tastaturfokus trägt einen gestrichelten Rahmen in Textfarbe,
+ * verschieden vom durchgezogenen Rahmen der Auswahl (Primärfarbe).
  */
 export function ModuleRaster({ run, stale, partId, onSelect, compact = false }: RasterProps) {
   const parts = run.summary.parts;
   const wallIds = [...new Set(parts.map((p) => p.wall_id))];
   const hatch = `rp-hatch-${useId().replace(/:/g, '')}`;
+  const [focused, setFocused] = useState<string | null>(null);
   return (
     <Stack gap="xs" data-testid="module-raster">
       {wallIds.map((wid) => {
@@ -128,11 +139,14 @@ export function ModuleRaster({ run, stale, partId, onSelect, compact = false }: 
                   aria-pressed={selected}
                   onClick={() => onSelect(p.part_id)}
                   onKeyDown={onKey}
+                  onFocus={(e) => setFocused(keyboardFocus(e) ? p.part_id : null)}
+                  onBlur={() => setFocused((f) => (f === p.part_id ? null : f))}
                   style={{ cursor: 'pointer', outline: 'none' }}
                   data-testid={`module-cell-${p.part_id}`}
                   data-status={p.status}
                   data-category={cat}
                   data-selected={selected}
+                  data-focused={focused === p.part_id}
                 >
                   <rect
                     x={r.x0}
@@ -146,6 +160,22 @@ export function ModuleRaster({ run, stale, partId, onSelect, compact = false }: 
                 </g>
               );
             })}
+            {/* Fokusrahmen zuletzt, damit ihn keine Nachbarzelle überdeckt */}
+            {rects.map(({ p, r }) =>
+              r && focused === p.part_id ? (
+                <rect
+                  key={`focus-${p.part_id}`}
+                  x={r.x0 - pad * 0.6}
+                  y={H - r.z1 - pad * 0.6}
+                  width={r.x1 - r.x0 + pad * 1.2}
+                  height={r.z1 - r.z0 + pad * 1.2}
+                  style={{ fill: 'none', stroke: 'var(--mantine-color-text)', pointerEvents: 'none' }}
+                  strokeWidth={pad / 2.5}
+                  strokeDasharray={`${pad * 1.2} ${pad * 0.8}`}
+                  data-testid="module-cell-focus"
+                />
+              ) : null,
+            )}
           </svg>
         );
         if (compact) return <Box key={wid}>{svg}</Box>;

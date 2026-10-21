@@ -1,5 +1,5 @@
 import { createFakeApi } from './fakeApi';
-import { createAppStore, isJobRunning, selectStatuses } from './store';
+import { createAppStore, isJobRunning, selectStatuses, startBlock } from './store';
 
 async function until(cond: () => boolean, ms = 3000) {
   const t0 = Date.now();
@@ -217,5 +217,91 @@ describe('Schritt 2: Zeitachse, Einstellungen, Sprung in die Simulation', () => 
     // ohne Zeitpunkt vom Anfang
     store.getState().inspectPart('P01');
     expect(store.getState().t).toBe(0);
+  });
+});
+
+describe('Rechnung: Abbrechen, Verbindung, Vorbedingung', () => {
+  async function running(api = createFakeApi({ mode: 'ok', polls: 4 }), opts: Parameters<typeof createAppStore>[1] = {}) {
+    const store = createAppStore(api, { pollMs: 1, ...opts });
+    await store.getState().openExample('fixture/run_demo');
+    store.getState().selectWall('box');
+    return store;
+  }
+
+  it('gescheitertes Abbrechen landet nicht in job.error: Ergebnis danach ohne Fehlschlag', async () => {
+    const api = createFakeApi({ mode: 'ok', polls: 4 });
+    api.cancelJob = () => Promise.reject(new Error('HTTP 502'));
+    const store = await running(api);
+    const p = store.getState().startJob();
+    await until(() => store.getState().job.jobId !== null);
+    const sent = store.getState().cancelJob();
+    expect(store.getState().job.cancelling).toBe(true);
+    expect(await sent).toBe(false);
+    expect(store.getState().job).toMatchObject({ cancelling: false, error: null, cancelErrorDetail: 'HTTP 502' });
+    expect(store.getState().job.cancelError).toMatch(/^Abbrechen hat nicht geklappt\. Die Rechnung läuft weiter/);
+    await p;
+    await until(() => store.getState().run !== null);
+    const s = store.getState();
+    expect(s.job).toMatchObject({ error: null, cancelError: null, cancelling: false });
+    expect(s.jobOutcome?.kind).toBe('done');
+  });
+
+  it('Abfrage scheitert: Rechnung läuft weiter („lost“), nach erneuter Antwort normal zu Ende', async () => {
+    const api = createFakeApi({ mode: 'ok', polls: 2 });
+    const getJob = api.getJob.bind(api);
+    let fails = 2;
+    api.getJob = (id) => (fails-- > 0 ? Promise.reject(new Error('Failed to fetch')) : getJob(id));
+    const store = await running(api, { lostRetryMs: 2 });
+    const p = store.getState().startJob();
+    await until(() => store.getState().job.lost !== null);
+    expect(isJobRunning(store.getState())).toBe(true);
+    expect(store.getState().job.lost?.detail).toBe('Failed to fetch');
+    await p;
+    expect(store.getState().run).not.toBeNull();
+    expect(store.getState().job).toMatchObject({ lost: null, error: null });
+  });
+
+  it('Abfrage: 4xx (Job unbekannt) gibt sofort auf, lange Unterbrechung nach der Frist', async () => {
+    const gone = createFakeApi();
+    gone.getJob = () => Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404 }));
+    const a = await running(gone);
+    await a.getState().startJob();
+    expect(a.getState().job).toMatchObject({ state: null, lost: null, errorDetail: 'HTTP 404' });
+    expect(a.getState().jobOutcome?.kind).toBe('failed');
+
+    let clock = 0;
+    const down = createFakeApi();
+    down.getJob = () => Promise.reject(new Error('Failed to fetch'));
+    const b = await running(down, { lostRetryMs: 1, lostGiveUpMs: 1000, now: () => (clock += 300) });
+    await b.getState().startJob();
+    expect(b.getState().job.error).toMatch(/nicht gestartet oder verfolgt/);
+    expect(b.getState().jobOutcome?.kind).toBe('failed');
+  });
+
+  it('startBlock: eine Vorbedingung für alle Start-Knöpfe; startJob hält sich daran', async () => {
+    const store = createAppStore(createFakeApi(), { pollMs: 1 });
+    expect(startBlock(store.getState())).toMatchObject({ text: 'Erst ein Modell wählen.', goto: 'model' });
+    await store.getState().openExample('fixture/run_demo');
+    expect(startBlock(store.getState())).toMatchObject({ goto: 'model' });
+    store.getState().selectWall('box');
+    expect(startBlock(store.getState())).toBeNull();
+    store.getState().setParam('v_print_mm_s', 0);
+    expect(startBlock(store.getState())).toEqual({ text: 'Erst die Druckeinstellungen korrigieren: Druckgeschwindigkeit.', goto: 'decompose', settings: true });
+    await store.getState().startJob();
+    expect(store.getState().job.state).toBeNull();
+  });
+
+  it('Beispielliste: erfolgreiches Wiederholen nimmt die Fehlermeldung zurück', async () => {
+    const api = createFakeApi();
+    const list = api.listExamples.bind(api);
+    let fail = true;
+    api.listExamples = () => (fail ? Promise.reject(new Error('Failed to fetch')) : list());
+    const store = createAppStore(api);
+    await store.getState().loadExamples();
+    expect(store.getState().projectError).toMatch(/Beispielliste/);
+    fail = false;
+    await store.getState().loadExamples();
+    expect(store.getState()).toMatchObject({ projectError: null, projectErrorDetail: null });
+    expect(store.getState().examples.length).toBeGreaterThan(0);
   });
 });

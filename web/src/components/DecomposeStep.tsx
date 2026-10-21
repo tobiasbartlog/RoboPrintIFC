@@ -1,8 +1,6 @@
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
-import { useMemo } from 'react';
 import { stageLabel } from '../state/moduleView';
-import { paramProblems } from '../state/paramChecks';
-import { isJobRunning } from '../state/store';
+import { isJobRunning, startBlock } from '../state/store';
 import { decomposeSummary } from '../state/stepSummary';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { ErrorNote, Reason } from './common';
@@ -25,7 +23,6 @@ export function decomposeMode(running: boolean, hasRun: boolean, settingsOpen: b
 }
 
 export function DecomposeStep() {
-  const wallId = useAppStore((s) => s.wallId);
   const running = useAppStore(isJobRunning);
   const job = useAppStore((s) => s.job);
   const run = useAppStore((s) => s.run);
@@ -33,9 +30,11 @@ export function DecomposeStep() {
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const start = useAppStore((s) => s.startJob);
   const setStep = useAppStore((s) => s.setStep);
-  const { status, blocked, block } = useSteps();
-  const params = useAppStore((s) => s.params);
-  const problems = useMemo(() => paramProblems(params), [params]);
+  const { status } = useSteps();
+  // Vorbedingung wie im Veraltet-Banner und bei „Erneut starten“ (eine Quelle: startBlock)
+  const blockText = useAppStore((s) => startBlock(s)?.text ?? null);
+  const blockGoto = useAppStore((s) => startBlock(s)?.goto ?? null);
+  const blockSettings = useAppStore((s) => startBlock(s)?.settings === true);
 
   const mode = decomposeMode(running, run !== null, settingsOpen);
   const stale = status.decompose === 'veraltet';
@@ -43,16 +42,11 @@ export function DecomposeStep() {
   const cancelled = job.state?.state === 'cancelled';
   const reason = running
     ? 'Die Rechnung läuft. Abbrechen geht in der Karte über der 3D-Ansicht.'
-    : (blocked('decompose') ??
-      (wallId === null
-        ? 'Erst im Schritt Modell eine Wand wählen.'
-        : problems.length
-          ? `Erst die Druckeinstellungen korrigieren: ${problems.map((p) => p.label).join(', ')}.`
-          : fresh && run
-            ? 'Seit dem Lauf ist nichts geändert. Erst Muster oder Einstellungen ändern.'
-            : null));
-  // Weg zum Schritt, in dem das Fehlende zu erledigen ist (nicht bei laufender Rechnung).
-  const reasonGoto = running ? null : (block('decompose')?.target ?? (wallId === null ? 'model' : null));
+    : (blockText ?? (fresh && run ? 'Seit dem Lauf ist nichts geändert. Erst Muster oder Einstellungen ändern.' : null));
+  // Weg dorthin, wo das Fehlende zu erledigen ist: ein anderer Schritt, oder hier die zugeklappten Einstellungen.
+  const reasonGoto = running || blockGoto === 'decompose' ? null : blockGoto;
+  const reasonAction =
+    !running && blockSettings && mode === 'result' ? { label: 'Einstellungen öffnen', onClick: () => setSettingsOpen(true) } : undefined;
 
   const startButton = (label: string, filled: boolean, grow: boolean) => (
     <Button
@@ -110,7 +104,7 @@ export function DecomposeStep() {
       <Group gap="xs" wrap="nowrap">
         {actions}
       </Group>
-      {showReason ? <Reason text={reason} testid="start-job-reason" goto={reasonGoto} /> : null}
+      {showReason ? <Reason text={reason} testid="start-job-reason" goto={reasonGoto} action={reasonAction} /> : null}
       {reason === null && run === null ? (
         <Text size="xs" c="dimmed" ta="center" data-testid="start-job-hint">
           Rechnet im Hintergrund und lässt sich abbrechen.

@@ -10,7 +10,13 @@ import { decomposeMode } from './DecomposeStep';
 vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 15_000 });
 
-function setup({ mode = 'ok', polls = 2, pollMs = 1, endless = false }: { mode?: FakeMode; polls?: number; pollMs?: number; endless?: boolean } = {}) {
+function setup({
+  mode = 'ok',
+  polls = 2,
+  pollMs = 1,
+  endless = false,
+  cancelFails = 0,
+}: { mode?: FakeMode; polls?: number; pollMs?: number; endless?: boolean; cancelFails?: number } = {}) {
   const api = createFakeApi({ mode, polls });
   if (endless) {
     // Rechnung, die bei „Planen, Teil 2/5“ stehen bleibt, bis sie abgebrochen wird
@@ -20,6 +26,7 @@ function setup({ mode = 'ok', polls = 2, pollMs = 1, endless = false }: { mode?:
         ? { state: 'cancelled', progress: 0.5, stage: null, message: 'Abgebrochen', run_id: null }
         : { state: 'running', progress: 0.5, stage: 'plan', message: 'Teil 2/5', run_id: null };
     api.cancelJob = async () => {
+      if (cancelFails-- > 0) throw new Error('HTTP 502');
       cancelled = true;
     };
   }
@@ -156,5 +163,63 @@ describe('Schritt 2: Weg in die Werkstatt', () => {
     fireEvent.click(screen.getByTestId('pattern-choice-open-builder'));
     expect(screen.getByTestId('view-pattern')).toHaveAttribute('aria-pressed', 'true');
     expect(patternStore.getState().pattern).toBe('fugenwand');
+  });
+});
+
+describe('Schritt 2: Abbrechen mit Tastatur und bei Fehler', () => {
+  it('Fokus springt in die Rückfrage und zurück; scheitert Abbrechen, steht der Fehler in der Karte, der Knopf kommt wieder', async () => {
+    const { store } = setup({ endless: true, pollMs: 5, cancelFails: 1 });
+    await toDecompose();
+    fireEvent.click(screen.getByTestId('start-job'));
+    const card = await screen.findByTestId('job-progress');
+    await waitFor(() => expect(within(card).getByTestId('job-cancel')).toBeEnabled());
+    // Rückfrage: Fokus auf „Weiterrechnen“, Escape schließt sie und gibt den Fokus an den Knopf zurück
+    fireEvent.click(within(card).getByTestId('job-cancel'));
+    expect(within(card).getByTestId('job-cancel-keep')).toHaveFocus();
+    fireEvent.keyDown(within(card).getByTestId('job-cancel-keep'), { key: 'Escape' });
+    expect(within(card).queryByTestId('job-cancel-ask')).toBeNull();
+    expect(within(card).getByTestId('job-cancel')).toHaveFocus();
+
+    // Abbrechen scheitert: Fehler in der Karte, kein „Fehlschlag“ der Rechnung, Knopf wieder da und fokussiert
+    fireEvent.click(within(card).getByTestId('job-cancel'));
+    fireEvent.click(within(card).getByTestId('job-cancel-confirm'));
+    const note = await within(card).findByTestId('job-cancel-error');
+    expect(note).toHaveTextContent('Abbrechen hat nicht geklappt.');
+    expect(within(card).getByTestId('job-cancel')).toHaveFocus();
+    expect(store.getState().job.error).toBeNull();
+    expect(screen.getByTestId('step-decompose-panel-status')).not.toHaveTextContent('fehlgeschlagen');
+    // Erneut abbrechen klappt
+    fireEvent.click(within(note).getByTestId('job-cancel-error-retry'));
+    expect(await screen.findByTestId('job-cancelled')).toBeInTheDocument();
+    expect(screen.queryByTestId('job-error')).toBeNull();
+  });
+
+  it('ungültige Einstellung bei zugeklapptem Ergebnis: Grund im Fuß mit „Einstellungen öffnen“', async () => {
+    const { store } = setup();
+    await toDecompose();
+    fireEvent.click(screen.getByTestId('start-job'));
+    await screen.findByTestId('result-card');
+    act(() => store.getState().setParam('v_print_mm_s', 0));
+    expect(screen.getByTestId('start-job')).toBeDisabled();
+    expect(screen.getByTestId('start-job-reason')).toHaveTextContent('Erst die Druckeinstellungen korrigieren: Druckgeschwindigkeit. Einstellungen öffnen');
+    fireEvent.click(screen.getByTestId('start-job-reason-goto'));
+    expect(screen.getByTestId('params')).toBeInTheDocument();
+  });
+});
+
+describe('Wandansicht über der 3D-Ansicht', () => {
+  it('Tastaturfokus auf einer Zelle ist sichtbar (gestrichelter Rahmen), die gewählte ID steht ganz da', async () => {
+    setup({ mode: 'fixture' });
+    await toDecompose();
+    fireEvent.click(screen.getByTestId('start-job'));
+    const minimap = await screen.findByTestId('module-minimap');
+    expect(within(minimap).getByTestId('module-minimap-selected')).toHaveTextContent('Gewählt: P01');
+    const cell = within(minimap).getByTestId('module-cell-P01');
+    expect(within(minimap).queryByTestId('module-cell-focus')).toBeNull();
+    act(() => cell.focus());
+    expect(cell).toHaveAttribute('data-focused', 'true');
+    expect(within(minimap).getByTestId('module-cell-focus')).toBeInTheDocument();
+    act(() => cell.blur());
+    expect(within(minimap).queryByTestId('module-cell-focus')).toBeNull();
   });
 });

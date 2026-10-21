@@ -2,11 +2,11 @@ import { Accordion, ActionIcon, Box, Button, Group, NumberInput, SegmentedContro
 import { useMemo, useState } from 'react';
 import type { PatternParamSpec } from '../contracts';
 import { ErrorNote, Reason } from '../components/common';
-import { CheckIcon, ResetIcon } from '../components/icons';
+import { ArrowRightIcon, CheckIcon, ResetIcon } from '../components/icons';
 import { notify } from '../components/notify';
 import { useFlash } from '../components/timing';
 import { usePatternStore, usePatternStoreApi } from '../state/patternContext';
-import { CHOICE_LABEL, effectiveValue, inRange, num, outlineOfBox, patternInfo, WALL_CONTACT_PARAM, type PatternValue } from '../state/patterns';
+import { CHOICE_LABEL, effectiveValue, inRange, num, outlineOfBox, patternInfo, WALL_CONTACT_PARAM, wallOutline, type PatternValue } from '../state/patterns';
 import { choiceFromBuilder, choiceLabel } from '../state/patternChoice';
 import { useAppStore, useAppStoreApi } from '../state/storeContext';
 import { useSetView } from '../state/viewContext';
@@ -165,7 +165,10 @@ function SizeSection() {
     if (modules.length) out.push({ group: 'Aus dem gewählten Lauf', items: modules });
     const wallItems = (walls ?? [])
       .filter((w) => w.eligible)
-      .map((w) => ({ value: `wall:${w.wall_id}`, label: `Wand ${w.name} (${num(w.length_mm, 0)} × ${num(w.thickness_mm, 0)} mm)`, length_mm: Math.round(w.length_mm), thickness_mm: Math.round(w.thickness_mm) }));
+      .map((w) => {
+        const o = wallOutline(w);
+        return { value: o.source, label: `Wand ${w.name} (${num(w.length_mm, 0)} × ${num(w.thickness_mm, 0)} mm)`, length_mm: o.length_mm, thickness_mm: o.thickness_mm };
+      });
     if (wallItems.length) out.push({ group: 'Aus dem Modell', items: wallItems });
     return out;
   }, [parts, walls]);
@@ -317,17 +320,22 @@ function ExportSection() {
   );
 }
 
-/** Übergang in den Ablauf: Das Muster samt geänderten Reglern gilt für den nächsten Lauf. */
-function UseForRun() {
+/**
+ * Übergang in den Ablauf: Das Muster samt geänderten Reglern gilt für den nächsten Lauf. Hauptaktion der
+ * Werkstatt, im festen Fuß der Seitenleiste (App.tsx), damit sie beim Einstellen nicht wegscrollt.
+ */
+export function UseForRun() {
   const store = useAppStoreApi();
   const patternStore = usePatternStoreApi();
   const setView = useSetView();
   const hasWall = useAppStore((s) => s.project !== null && s.wallId !== null);
   const ready = usePatternStore((s) => s.catalog !== null);
   return (
-    <Stack gap={4}>
+    <Stack gap={6}>
       <Button
+        size="md"
         variant="filled"
+        rightSection={<ArrowRightIcon />}
         disabled={!ready}
         onClick={() => {
           const ps = patternStore.getState();
@@ -427,7 +435,6 @@ export function PatternPanel() {
         />
       ) : null}
       <FillSection />
-      <UseForRun />
       <Accordion multiple defaultValue={['size', 'pattern', 'core', 'save']} variant="separated" data-testid="pattern-accordion">
         <Accordion.Item value="size">
           <Accordion.Control>Maße</Accordion.Control>

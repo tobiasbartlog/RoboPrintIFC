@@ -1,6 +1,7 @@
-import { Group, Paper, Text } from '@mantine/core';
+import { Paper, Stack, Text } from '@mantine/core';
 import { isJobRunning } from '../state/store';
 import { useAppStore, useSteps } from '../state/storeContext';
+import { BreakableId } from './common';
 import { ModuleRaster } from './ModuleRaster';
 
 /**
@@ -26,16 +27,17 @@ export function ModuleMinimap() {
       data-testid="module-minimap"
       style={{ position: 'absolute', top: 12, right: 12, zIndex: 10, width: 196, opacity: 0.97 }}
     >
-      <Group justify="space-between" gap={4} mb={6} wrap="nowrap">
+      {/* Die gewählte ID ganz, in eigener Zeile (lange IDs wie house_right_front_r0_c0 brechen an den Unterstrichen). */}
+      <Stack gap={0} mb={6}>
         <Text size="xs" fw={700} id="module-minimap-title">
           Wandansicht
         </Text>
         {partId ? (
-          <Text size="xs" c="dimmed" truncate="end">
-            {partId} gewählt
+          <Text size="xs" c="dimmed" lh={1.3} style={{ overflowWrap: 'anywhere' }} data-testid="module-minimap-selected">
+            Gewählt: <BreakableId id={partId} />
           </Text>
         ) : null}
-      </Group>
+      </Stack>
       <ModuleRaster run={run} stale={status.decompose === 'veraltet'} partId={partId} onSelect={selectPart} compact />
     </Paper>
   );

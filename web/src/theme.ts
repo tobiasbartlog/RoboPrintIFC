@@ -19,12 +19,13 @@ export const theme = createTheme({
 /**
  * Schriftfarbe (Variante `text`, `light`, `outline`) im Hellmodus je Farbe: Mantine-Stufe plus Schwarzanteil.
  * Mantines Grün, Gelb, Orange, Türkis und Limette haben keine Stufe, die als Schrift auf Weiß 4,5 : 1 erreicht.
+ * Rot 9 allein reicht auf Weiß, als helles Badge auf leicht grauem Grund (Dock, Grau 0) aber nur 4,48 : 1.
  */
 export const LIGHT_INK: Record<string, { shade: number; black: number }> = {
   green: { shade: 9, black: 0.2 },
   yellow: { shade: 9, black: 0.35 },
   orange: { shade: 9, black: 0.25 },
-  red: { shade: 9, black: 0 },
+  red: { shade: 9, black: 0.1 },
   blue: { shade: 9, black: 0 },
   teal: { shade: 9, black: 0.2 },
   cyan: { shade: 9, black: 0 },

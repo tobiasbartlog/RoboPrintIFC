@@ -82,14 +82,15 @@ export function ErrorNote({
 
 /**
  * Weg zu einem Schritt, z. B. neben einem Sperrgrund („Erst eine Wand wählen. Zum Modell“) oder als Knopf in
- * einem Leerzustand (`button`).
+ * einem Leerzustand (`button`). `onGo` läuft nach dem Wechsel (z. B. Einstellungen aufklappen).
  */
-export function GotoStep({ step, testid, button = false }: { step: StepId; testid: string; button?: boolean }) {
+export function GotoStep({ step, testid, button = false, onGo }: { step: StepId; testid: string; button?: boolean; onGo?: () => void }) {
   const setStep = useAppStore((s) => s.setStep);
   const setView = useSetView();
   const go = () => {
     setView('flow');
     setStep(step);
+    onGo?.();
   };
   if (button) {
     return (
@@ -107,21 +108,47 @@ export function GotoStep({ step, testid, button = false }: { step: StepId; testi
 
 /**
  * Deaktivierter Knopf nennt seinen Grund sichtbar daneben. `goto`: der Schritt, in dem das Fehlende zu
- * erledigen ist; dann steht der Weg dorthin direkt hinter dem Grund.
+ * erledigen ist; dann steht der Weg dorthin direkt hinter dem Grund (`onGo` läuft danach). `action`: ein Weg
+ * innerhalb des Schritts statt `goto`, z. B. „Einstellungen öffnen“.
  */
-export function Reason({ text, testid, goto }: { text: string | null; testid: string; goto?: StepId | null }) {
+export function Reason({
+  text,
+  testid,
+  goto,
+  onGo,
+  action,
+}: {
+  text: string | null;
+  testid: string;
+  goto?: StepId | null;
+  onGo?: () => void;
+  action?: { label: string; onClick: () => void };
+}) {
   if (!text) return null;
   return (
     <Text size="xs" c="dimmed" data-testid={testid}>
       {text}
-      {goto ? (
+      {action ? (
         <>
           {' '}
-          <GotoStep step={goto} testid={`${testid}-goto`} />
+          <Anchor component="button" type="button" size="xs" fw={600} onClick={action.onClick} data-testid={`${testid}-goto`}>
+            {action.label}
+          </Anchor>
+        </>
+      ) : goto ? (
+        <>
+          {' '}
+          <GotoStep step={goto} testid={`${testid}-goto`} onGo={onGo} />
         </>
       ) : null}
     </Text>
   );
+}
+
+/** Modul-ID mit Umbruchstellen nach jedem Unterstrich (lange IDs wie house_right_front_r0_c0). */
+export function BreakableId({ id }: { id: string }) {
+  const parts = id.split('_');
+  return <>{parts.map((p, i) => (i < parts.length - 1 ? [p, '_', <wbr key={i} />] : p))}</>;
 }
 
 /** Leerzustand: sagt, was fehlt und wohin es geht. */

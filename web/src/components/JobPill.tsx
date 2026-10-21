@@ -1,9 +1,10 @@
-import { ActionIcon, Box, Group, Loader, Progress, Text, UnstyledButton, VisuallyHidden } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { ActionIcon, Box, Group, Loader, Popover, Progress, Text, UnstyledButton, VisuallyHidden } from '@mantine/core';
+import { useEffect, useState, type ReactNode } from 'react';
 import { outcomeText, type OutcomeTone } from '../state/jobOutcome';
 import { stageLabel } from '../state/moduleView';
 import { isJobRunning } from '../state/store';
 import { useAppStore } from '../state/storeContext';
+import { CancelAsk } from './CancelAsk';
 import { AlertIcon, CheckIcon, WarningIcon, XIcon } from './icons';
 
 const TONE_COLOR: Record<OutcomeTone | 'busy', string> = { busy: 'blue', ok: 'green', warn: 'orange', error: 'red', info: 'gray' };
@@ -48,16 +49,63 @@ function DoneMark({ tone }: { tone: OutcomeTone }) {
 }
 
 /**
+ * Abbrechen an der Pille: dieselbe Rückfrage wie in der Fortschrittskarte, als kleines Fenster am X. Fokus darin
+ * gefangen, nach dem Schließen zurück am X. Solange das Abbrechen läuft, zeigt dasselbe Element einen Kreisel
+ * (`aria-disabled` statt `disabled`, damit der zurückgegebene Fokus nicht verloren geht).
+ */
+function PillCancel() {
+  const cancel = useAppStore((s) => s.cancelJob);
+  const jobId = useAppStore((s) => s.job.jobId);
+  const cancelling = useAppStore((s) => s.job.cancelling);
+  const [ask, setAsk] = useState(false);
+  useEffect(() => setAsk(false), [jobId]);
+  return (
+    <Popover opened={ask && !cancelling} onChange={setAsk} position="bottom-end" withArrow shadow="md" trapFocus returnFocus closeOnEscape>
+      <Popover.Target>
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          radius="xl"
+          size={28}
+          aria-label={cancelling ? 'Wird abgebrochen' : 'Rechnung abbrechen'}
+          title={cancelling ? 'Wird abgebrochen …' : undefined}
+          aria-expanded={ask && !cancelling}
+          aria-haspopup="dialog"
+          aria-disabled={cancelling || undefined}
+          onClick={() => !cancelling && setAsk((o) => !o)}
+          disabled={!jobId}
+          data-testid="job-pill-cancel"
+          data-cancelling={cancelling}
+        >
+          {cancelling ? <Loader size={14} color="red" /> : <XIcon size={14} />}
+        </ActionIcon>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <CancelAsk
+          testid="job-pill-cancel"
+          stacked
+          onKeep={() => setAsk(false)}
+          onConfirm={() => {
+            setAsk(false);
+            void cancel();
+          }}
+        />
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+/**
  * Laufende oder gerade beendete Rechnung in der Kopfzeile. Läuft sie: Stufe, Prozent, schmaler Balken,
- * Abbrechen; ein Klick führt zu „Zerlegen & prüfen“. Fertig: „Fertig: x von n machbar · Ergebnis ansehen“
- * (Orange bei Problemen), bis man sie anklickt oder wegklickt. Fehlgeschlagen: Rot mit „Details“.
+ * Abbrechen (mit Rückfrage); ein Klick führt zu „Zerlegen & prüfen“. Fertig: „Fertig: x von n machbar · Ergebnis
+ * ansehen“ (Orange bei Problemen), bis man sie anklickt oder wegklickt. Fehlgeschlagen: Rot mit „Details“.
  * `hideRunning`: Im Schritt „Zerlegen & prüfen“ steht der Fortschritt groß im Schritt selbst.
+ * Angesagt wird der Stand für Bildschirmleser zentral in `JobNotifier`, nicht hier.
  */
 export function JobPill({ onOpen, hideRunning }: { onOpen: () => void; hideRunning: boolean }) {
   const running = useAppStore(isJobRunning);
   const job = useAppStore((s) => s.job);
   const outcome = useAppStore((s) => s.jobOutcome);
-  const cancel = useAppStore((s) => s.cancelJob);
   const dismiss = useAppStore((s) => s.dismissJobOutcome);
 
   let content: ReactNode = null;
@@ -77,9 +125,7 @@ export function JobPill({ onOpen, hideRunning }: { onOpen: () => void; hideRunni
             {pct} %
           </Text>
         </UnstyledButton>
-        <ActionIcon variant="subtle" color="gray" radius="xl" size={28} aria-label="Rechnung abbrechen" onClick={() => void cancel()} disabled={!job.jobId} data-testid="job-pill-cancel">
-          <XIcon size={14} />
-        </ActionIcon>
+        <PillCancel />
       </Shell>
     );
   } else if (!running && outcome && !outcome.dismissed && outcome.kind !== 'cancelled') {
@@ -111,9 +157,8 @@ export function JobPill({ onOpen, hideRunning }: { onOpen: () => void; hideRunni
       </Shell>
     );
   }
-  // Immer vorhanden, damit Bildschirmleser Start und Ende der Rechnung ansagen.
   return (
-    <Box aria-live="polite" data-testid="job-pill-region" style={{ display: 'flex', flexShrink: 0 }}>
+    <Box data-testid="job-pill-region" style={{ display: 'flex', flexShrink: 0 }}>
       {content}
     </Box>
   );

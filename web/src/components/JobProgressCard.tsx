@@ -1,9 +1,11 @@
 import { Box, Button, Group, Loader, Paper, Progress, Stack, Text, Title } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { aboutDuration, estimate, stageDuration, stageRows, type StageRow } from '../state/jobTiming';
 import { formatDuration } from '../state/moduleView';
 import { isJobRunning } from '../state/store';
 import { useAppStore } from '../state/storeContext';
+import { CancelAsk } from './CancelAsk';
+import { ErrorNote } from './common';
 import { CheckIcon } from './icons';
 import { ModuleProgress } from './ModuleRaster';
 import { useDelayedFlag, useNow } from './timing';
@@ -70,19 +72,27 @@ function StageList({ rows }: { rows: StageRow[] }) {
   );
 }
 
-/** Abbrechen mit Rückfrage: Ein Klick fragt nach, erst „Ja, abbrechen“ bricht ab. */
+/**
+ * Abbrechen mit Rückfrage: Ein Klick fragt nach, erst „Ja, abbrechen“ bricht ab. Solange der Kern das Abbrechen
+ * nicht bestätigt hat, steht „Wird abgebrochen …“; scheitert die Anfrage, kommt der Knopf zurück (mit Fokus), und
+ * die Karte zeigt den Fehler. Nach „Weiterrechnen“ oder Escape geht der Fokus zurück auf den Knopf.
+ */
 function CancelControl({ canCancel }: { canCancel: boolean }) {
   const cancel = useAppStore((s) => s.cancelJob);
   const jobId = useAppStore((s) => s.job.jobId);
+  const cancelling = useAppStore((s) => s.job.cancelling);
   const [ask, setAsk] = useState(false);
-  const [sent, setSent] = useState(false);
-  // Neuer Job: Rückfrage und „wird abgebrochen“ gelten nicht mehr.
+  const button = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  // Neuer Job: Die Rückfrage gilt nicht mehr.
+  useEffect(() => setAsk(false), [jobId]);
   useEffect(() => {
-    setAsk(false);
-    setSent(false);
-  }, [jobId]);
+    if (ask || cancelling || !refocus.current) return;
+    refocus.current = false;
+    button.current?.focus();
+  }, [ask, cancelling]);
 
-  if (sent) {
+  if (cancelling) {
     return (
       <Group gap="xs" data-testid="job-cancelling">
         <Loader size={16} color="red" />
@@ -92,32 +102,22 @@ function CancelControl({ canCancel }: { canCancel: boolean }) {
   }
   if (ask) {
     return (
-      <Group gap="xs" justify="flex-end" wrap="wrap" data-testid="job-cancel-ask" onKeyDown={(e) => e.key === 'Escape' && setAsk(false)}>
-        <Text size="sm" fw={600}>
-          Rechnung wirklich abbrechen? Das bisher Gerechnete wird verworfen.
-        </Text>
-        <Group gap="xs">
-          <Button variant="default" size="sm" onClick={() => setAsk(false)} data-testid="job-cancel-keep">
-            Weiterrechnen
-          </Button>
-          <Button
-            color="red"
-            size="sm"
-            data-autofocus
-            onClick={() => {
-              setSent(true);
-              void cancel();
-            }}
-            data-testid="job-cancel-confirm"
-          >
-            Ja, abbrechen
-          </Button>
-        </Group>
-      </Group>
+      <CancelAsk
+        testid="job-cancel"
+        onKeep={() => {
+          refocus.current = true;
+          setAsk(false);
+        }}
+        onConfirm={() => {
+          refocus.current = true;
+          setAsk(false);
+          void cancel();
+        }}
+      />
     );
   }
   return (
-    <Button variant="outline" color="red" size="sm" onClick={() => setAsk(true)} disabled={!canCancel} data-testid="job-cancel">
+    <Button ref={button} variant="outline" color="red" size="sm" onClick={() => setAsk(true)} disabled={!canCancel} data-testid="job-cancel">
       Rechnung abbrechen
     </Button>
   );
@@ -125,6 +125,7 @@ function CancelControl({ canCancel }: { canCancel: boolean }) {
 
 function Card() {
   const job = useAppStore((s) => s.job);
+  const cancel = useAppStore((s) => s.cancelJob);
   const wallName = useAppStore((s) => s.project?.walls.find((w) => w.wall_id === s.wallId)?.name ?? s.wallId);
   const now = useNow(1000);
   const st = job.state;
@@ -173,6 +174,14 @@ function Card() {
             <ModuleProgress stage={st.stage} message={st.message} caption="Module, live" />
           </Box>
         </Group>
+        {job.cancelError ? (
+          <ErrorNote
+            message={job.cancelError}
+            detail={job.cancelErrorDetail}
+            testid="job-cancel-error"
+            retry={{ label: 'Erneut abbrechen', onClick: () => void cancel() }}
+          />
+        ) : null}
         <Group justify="space-between" align="center" gap="sm" pt="sm" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
           <Text size="xs" c="dimmed" style={{ flex: '1 1 200px' }}>
             Andere Schritte bleiben bedienbar; die Kopfzeile zeigt den Fortschritt weiter an.

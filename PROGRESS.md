@@ -1384,3 +1384,85 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
   Werkstatt-Vorgabe „aus Wand übernehmen“, „Für Lauf übernehmen“ im festen Fuß, „Düse folgen“ und „Kamera
   zurücksetzen“, Kern-Rennen beim Abbrechen in `api_jobs.py`. Lokal laufen API (127.0.0.1:8765) und Vite
   ([::1]:5173) aus `scripts/dev.ps1` weiter (nicht angefasst); mein Vite auf 127.0.0.1:5173 ist beendet.
+
+### 2026-10-21 19:50 Viewer-UX: Nachbesserung nach Review
+
+Alle mittleren Befunde und alle niedrigen aus dem Review der Pakete 1a–4 sind behoben; keiner wurde verworfen.
+
+- **Abbrechen gescheitert (mittel):** Der Fehler landete in `job.error`. Damit blieb die Karte bei „Wird
+  abgebrochen …“ hängen, und nach einem guten Ergebnis stand „fehlgeschlagen“ im Schritt. Jetzt hat der Job eigene
+  Felder (`cancelling`, `cancelError`, `cancelErrorDetail`). `cancelJob()` liefert `false`, wenn die Anfrage
+  scheitert. Die Karte zeigt dann den Fehler mit „Erneut abbrechen“ (`job-cancel-error`) und wieder den Knopf
+  (fokussiert). Abseits von Schritt 2 erscheint stattdessen die Meldung `toast-cancel`. Endet der Job, werden die
+  Felder geleert. `job.error` meint nur noch die Rechnung selbst.
+- **Eine Vorbedingung für jedes „Neu prüfen“ (mittel):** `startBlock(state)` in `store.ts` nennt Grund und Weg:
+  laufende Rechnung, gesperrter Schritt, fehlende Wand, physikalisch ungültige Einstellung (`paramProblems`). Diese
+  eine Quelle gilt für den Fuß von Schritt 2, das Veraltet-Banner (`stale-recheck` gesperrt, Grund mit „Zu Zerlegen
+  & prüfen“, das die Einstellungen aufklappt), „Erneut starten“ in der Fehlermeldung (startet nicht, sondern führt
+  zu den Einstellungen) und `startJob` selbst als Absicherung. Ist das Ergebnis zugeklappt, bietet der Fuß
+  „Einstellungen öffnen“ an. `Reason` hat dafür `action` und `onGo`.
+- **Ansage für Bildschirmleser (mittel):** `JobNotifier` rendert eine unsichtbare Statuszeile (`job-announcer`,
+  role=status). Sie sagt nur Stufenwechsel an („Zerlegen & prüfen: Planen & prüfen.“), keine Prozentschritte. Am
+  Ort der Handlung sagt sie auch den Ausgang an („Prüfung fertig: 1 von 1 machbar. …“). Abseits übernimmt das die
+  Meldung, die selbst role=alert hat. Deshalb ist `job-pill-region` nicht mehr aria-live; sonst käme die Ansage
+  doppelt.
+- **Fokus in der Rückfrage (mittel):** neue Komponente `CancelAsk`, gemeinsam für Karte und Pille. Beim Öffnen
+  springt der Fokus auf „Weiterrechnen“, die sichere Wahl: Zweimal Enter bricht nichts ab. Escape heißt
+  weiterrechnen. Danach geht der Fokus zurück auf „Rechnung abbrechen“.
+- **Pille fragt nach (niedrig):** Das X der Kopfzeilen-Pille öffnet dieselbe Rückfrage als Popover (Fokus darin
+  gefangen, danach zurück). Testids `job-pill-cancel-ask/-keep/-confirm`. Während des Abbrechens bleibt es
+  dasselbe Element mit Kreisel (`aria-disabled`, `data-cancelling`).
+- **Verbindung unterbrochen (niedrig):** Eine gescheiterte Abfrage beendete bisher die Verfolgung, und „Erneut
+  starten“ legte einen zweiten Job an. Jetzt gilt:
+  - Der Job bleibt „läuft“ und wird alle 5 s erneut abgefragt (`job.lost`, `lostRetryMs`).
+  - Es erscheint die Meldung „Verbindung zum Rechenkern unterbrochen“ mit „Jetzt versuchen“ (`toast-connection`;
+    `retryPoll` weckt die Abfrage, die Meldung bleibt stehen, bis wieder Antwort kommt).
+  - Aufgegeben wird erst bei 4xx (Job unbekannt) oder nach 2 min ohne Antwort (`lostGiveUpMs`).
+  - Toast-Aktionen können dafür `keep` setzen.
+- **Beispielliste (niedrig):** Ein erfolgreiches Wiederholen nimmt die Fehlermeldung der Liste zurück. Andere
+  Projektfehler bleiben stehen.
+- **Kontrast auf getöntem Grund (niedrig):**
+  - Rote Schrift im Hellmodus ist jetzt Rot 9 mit 10 % Schwarz. Als helles Badge auf dem Dock (Grau 0) kam Rot 9
+    nur auf 4,48 : 1.
+  - Die gewählte Exportzeile hat jetzt einen Balken links und 5 % Primärfarbe als Grund, statt Primär-Hell.
+    Darauf erreichten das Badge „Kollision“ nur 4,14 : 1 und der Link nur 4,39 : 1.
+  - Neuer Test in `theme.test.ts`: helle Badges aller Tintenfarben und Links auf Grau 0 und auf der gewählten Zeile.
+  - Das Kontrast-Audit des Reviews findet in Modell, Schritt 2, Simulation, Export, Veraltet, Pille und Werkstatt
+    (hell und dunkel) nur noch das unsichtbare „geändert“ im Punkt der Parameterzeile. Das ist ein Fehlalarm
+    (VisuallyHidden).
+- **Wandansicht (niedrig):**
+  - Zellen mit Tastaturfokus tragen einen gestrichelten Rahmen in Textfarbe (`module-cell-focus`,
+    `data-focused`), nur bei `:focus-visible`. Er unterscheidet sich vom durchgezogenen Auswahlrahmen.
+  - Die Minikarte zeigt die gewählte ID ganz, in eigener Zeile („Gewählt: …“, `module-minimap-selected`).
+    Sie bricht an den Unterstrichen (`BreakableId` in `common.tsx`, auch für die Exporttabelle).
+- **Musterwerkstatt (niedrig):**
+  - „Für Lauf übernehmen“ steht im festen Fuß der Seitenleiste (`pattern-side-footer`, `UseForRun` exportiert).
+  - Die Maße folgen „aus Wand übernehmen“: Beim Öffnen schlägt `App.tsx` die im Ablauf gewählte geeignete Wand
+    vor (`wallOutline`, `patternStore.suggestOutline`). Das gilt nur, solange niemand selbst Maße eingegeben oder
+    eine Vorlage mit eigenen Maßen geladen hat (`outlineAuto`).
+- Tests:
+  - neu: Store (Abbrechen ohne `job.error`, Verbindung weg und zurück, 4xx und Frist, `startBlock`, Beispielliste),
+    JobFeedback (Pille fragt nach mit Fokus, Ansage am Ort und abseits, Verbindungsmeldung mit „Jetzt versuchen“,
+    Erneut starten bei ungültiger Einstellung, Abbrechen gescheitert abseits),
+    DecomposeStep (Fokus und Escape in der Rückfrage, Abbrechen gescheitert mit Fehler in der Karte,
+    „Einstellungen öffnen“, Fokusrahmen in der Wandansicht), StaleBanner (ungültige Einstellung),
+    patternStore (`suggestOutline`), PatternRun (Fuß und Maße aus der Wand), theme.
+  - angepasst: Der Pillen-Test klickt jetzt „Ja, abbrechen“, weil die Rückfrage dazugekommen ist.
+- Prüfung lokal:
+  - web lint, typecheck und vitest (43 Dateien, 334 Tests) grün.
+  - e2e shell, params, player, scene (Fake) und start, muster, muster-ablauf, muster-fuellung (echte API über
+    dev.ps1, 8765) grün; Vite dafür von Playwright auf 127.0.0.1:5173 gestartet und wieder beendet. Die
+    e2e-Screenshots sind neu geschrieben und committet, wie in den Paketen davor.
+  - G6 im nächsten Cloud-verify (`g6.spec.ts` unverändert; `runs/verify/S1` und `S3` fehlen lokal).
+  - Sichtprüfung 1440 × 900 hell und dunkel: Rückfrage in der Karte per Tastatur, Pille mit Rückfrage auf einem
+    anderen Schritt, Wandansicht mit Fokus, ungültige Einstellung im Fuß und im Banner der Simulation,
+    Exportzeile, Werkstatt mit Wand (Fuß beim Scrollen fest).
+- Offen:
+  - Nach einem schnellen Abbruch über die Pille verschwindet die Pille. Der Fokus fällt dann auf den Seitenanfang;
+    die Meldung „abgebrochen“ wird angesagt.
+  - Die Meldungen gleiten beim Erscheinen kurz über die Seitenleiste herein (Mantine-Übergang „von rechts“), bevor
+    sie links davon stehen. Das ist so seit 1b.
+  - Das Kern-Rennen beim Abbrechen in `api_jobs.py` bleibt offen (core ist nicht Teil dieses Pakets).
+  - Ebenfalls offen: „Düse folgen“ und „Kamera zurücksetzen“.
+  - Lokal laufen API (127.0.0.1:8765) und Vite ([::1]:5173) aus `scripts/dev.ps1` weiter, nicht angefasst. Mein
+    Vite für die Sichtprüfung ist beendet.

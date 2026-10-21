@@ -1,7 +1,7 @@
 import { Box, Button, Group, Paper, Stack, Text } from '@mantine/core';
 import { usePatternStoreOptional } from '../state/patternContext';
 import { canRevert, staleChanges } from '../state/staleDiff';
-import { isJobRunning } from '../state/store';
+import { startBlock } from '../state/store';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { Reason } from './common';
 import { RefreshIcon } from './icons';
@@ -21,11 +21,15 @@ export function StaleBanner() {
   const wallId = useAppStore((s) => s.wallId);
   const params = useAppStore((s) => s.params);
   const pattern = useAppStore((s) => s.patternChoice);
-  const running = useAppStore(isJobRunning);
   const step = useAppStore((s) => s.step);
   const startJob = useAppStore((s) => s.startJob);
   const revert = useAppStore((s) => s.revertToRun);
   const setStep = useAppStore((s) => s.setStep);
+  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
+  // Dieselbe Vorbedingung wie der Fuß von „Zerlegen & prüfen“ (laufende Rechnung, Wand, ungültige Einstellungen)
+  const reason = useAppStore((s) => startBlock(s)?.text ?? null);
+  const goto = useAppStore((s) => startBlock(s)?.goto ?? null);
+  const toSettings = useAppStore((s) => startBlock(s)?.settings === true);
   const catalog = usePatternStoreOptional((s) => s.catalog, null);
   if (status.decompose !== 'veraltet' || !basis) return null;
 
@@ -39,7 +43,6 @@ export function StaleBanner() {
   const more = changes.length - shown.length;
   const revertable = canRevert(basis, projectId);
   const recheck = step !== 'decompose';
-  const reason = running ? 'Die Rechnung läuft bereits.' : wallId === null ? 'Erst eine Wand wählen.' : null;
 
   return (
     <Paper
@@ -95,7 +98,7 @@ export function StaleBanner() {
               ) : null}
             </Group>
           ) : null}
-          {recheck ? <Reason text={reason} testid="stale-recheck-reason" /> : null}
+          {recheck ? <Reason text={reason} testid="stale-recheck-reason" goto={goto} onGo={toSettings ? () => setSettingsOpen(true) : undefined} /> : null}
         </Stack>
       </Group>
     </Paper>

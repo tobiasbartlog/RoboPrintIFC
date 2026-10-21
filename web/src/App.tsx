@@ -16,7 +16,7 @@ import { ModelStep } from './components/ModelStep';
 import { SimulationStep } from './components/SimulationStep';
 import { StepLayout } from './components/StepLayout';
 import { realPatternApi } from './api/patternClient';
-import { PatternPanel } from './pattern/PatternPanel';
+import { PatternPanel, UseForRun } from './pattern/PatternPanel';
 import { PatternWorkspace } from './pattern/PatternWorkspace';
 import { PlayerPanel } from './player/PlayerPanel';
 import { PlayerScene } from './player/PlayerScene';
@@ -27,6 +27,7 @@ import { createFakePatternApi } from './state/fakePatternApi';
 import type { PatternApi } from './state/patternApi';
 import { PatternStoreProvider, usePatternStoreApi } from './state/patternContext';
 import { createPatternStore, type PatternStore } from './state/patternStore';
+import { wallOutline } from './state/patterns';
 import type { StepId } from './state/stepper';
 import { createAppStore, type AppStore } from './state/store';
 import { StoreProvider, useAppStore, useAppStoreApi } from './state/storeContext';
@@ -129,7 +130,7 @@ const BACK_LABEL: Record<StepId, string> = {
   export: 'Zurück zum Export',
 };
 
-/** Seitenleiste der Musterwerkstatt: Rückweg in den Ablauf, dann die Regler. */
+/** Seitenleiste der Musterwerkstatt: Rückweg in den Ablauf, die Regler, im festen Fuß „Für Lauf übernehmen“. */
 function PatternSide({ onBack }: { onBack: () => void }) {
   const step = useAppStore((s) => s.step);
   return (
@@ -142,6 +143,7 @@ function PatternSide({ onBack }: { onBack: () => void }) {
           {BACK_LABEL[step]}
         </Button>
       }
+      footer={<UseForRun />}
     >
       <PatternPanel />
     </StepLayout>
@@ -156,10 +158,16 @@ function Shell({ initialView }: { initialView: View }) {
   useDirectEntry();
   const [view, setView] = useState<View>(initialView);
   const setStep = useAppStore((s) => s.setStep);
+  const store = useAppStoreApi();
   const patternStore = usePatternStoreApi();
   useEffect(() => {
-    if (view === 'pattern' && patternStore.getState().catalog === null) void patternStore.getState().loadCatalog();
-  }, [view, patternStore]);
+    if (view !== 'pattern') return;
+    // Maße „aus Wand übernehmen“: die im Ablauf gewählte Wand, solange niemand selbst Maße eingegeben hat.
+    const { project, wallId } = store.getState();
+    const wall = project?.walls.find((w) => w.wall_id === wallId && w.eligible);
+    if (wall) patternStore.getState().suggestOutline(wallOutline(wall));
+    if (patternStore.getState().catalog === null) void patternStore.getState().loadCatalog();
+  }, [view, store, patternStore]);
   const openStep = useCallback(
     (step: StepId) => {
       setView('flow');

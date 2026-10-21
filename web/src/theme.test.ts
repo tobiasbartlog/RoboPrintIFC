@@ -48,6 +48,18 @@ describe('Theme-Kontrast', () => {
     }
   });
 
+  it('helle Badges auf getöntem Grund: Dock (Grau 0) und gewählte Tabellenzeile (5 % Primär)', () => {
+    const row = mix(C.blue[8], WHITE, 0.05);
+    for (const ground of [C.gray[0], row]) {
+      for (const [name, ink] of Object.entries(LIGHT_INK)) {
+        const value = mix(C[name]![ink.shade]!, BLACK, 1 - ink.black);
+        expect(ratio(value, mix(C[name]![8]!, ground, 0.1)), `${name} auf light über ${ground}`).toBeGreaterThanOrEqual(AA);
+      }
+      // Links (Anker in Primär 8) auf demselben Grund
+      expect(ratio(C.blue[8], ground), `Link auf ${ground}`).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
   it('übrige Farben der Stufe 8 sind als Schrift im Hellmodus schon AA', () => {
     for (const name of Object.keys(C).filter((n) => !(n in LIGHT_INK) && n !== 'dark' && n !== 'gray')) {
       expect(ratio(C[name]![8]!, WHITE), name).toBeGreaterThanOrEqual(AA);

@@ -25,6 +25,11 @@ export interface OutlineState {
 
 export const DEFAULT_OUTLINE: OutlineState = { length_mm: 600, thickness_mm: 200, source: 'free' };
 
+/** Vorgabe „aus Wand übernehmen“: Länge und Dicke einer Wand des Projekts, gerundet auf ganze mm. */
+export function wallOutline(w: { wall_id: string; length_mm: number; thickness_mm: number }): OutlineState {
+  return { length_mm: Math.round(w.length_mm), thickness_mm: Math.round(w.thickness_mm), source: `wall:${w.wall_id}` };
+}
+
 /** Segmentarten: Beschriftung und Theme-Farbe. Neue Arten des Kerns erscheinen mit neutraler Farbe. */
 export const SEGMENT_STYLE: Record<string, { label: string; color: string }> = {
   outer: { label: 'Außenschale', color: 'var(--mantine-color-blue-6)' },

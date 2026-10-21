@@ -3,6 +3,23 @@ import { createFakePatternApi } from './fakePatternApi';
 import { createPatternStore } from './patternStore';
 
 describe('patternStore', () => {
+  it('Maße „aus Wand übernehmen“: Vorschlag gilt, bis jemand selbst Maße eingibt', async () => {
+    const api = createFakePatternApi();
+    const store = createPatternStore(api, { debounceMs: 0 });
+    store.getState().suggestOutline({ length_mm: 2400, thickness_mm: 300, source: 'wall:w1' });
+    expect(store.getState().outline).toEqual({ length_mm: 2400, thickness_mm: 300, source: 'wall:w1' });
+    // Ohne Katalog keine eigene Anfrage: Das Laden des Katalogs rechnet die erste Vorschau gleich mit diesen Maßen.
+    expect(api.requests).toHaveLength(0);
+    await store.getState().loadCatalog();
+    await vi.waitFor(() => expect(api.requests.at(-1)?.outline).toEqual({ length_mm: 2400, thickness_mm: 300 }));
+    // Andere Wand: folgt; nach einer Eingabe nicht mehr
+    store.getState().suggestOutline({ length_mm: 1200, thickness_mm: 250, source: 'wall:w2' });
+    expect(store.getState().outline.source).toBe('wall:w2');
+    store.getState().setOutline({ length_mm: 900, source: 'free' });
+    store.getState().suggestOutline({ length_mm: 2400, thickness_mm: 300, source: 'wall:w1' });
+    expect(store.getState().outline).toEqual({ length_mm: 900, thickness_mm: 250, source: 'free' });
+  });
+
   it('lädt den Katalog und rechnet danach die erste Vorschau', async () => {
     const api = createFakePatternApi();
     const store = createPatternStore(api, { debounceMs: 0 });

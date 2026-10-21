@@ -174,6 +174,10 @@ describe('Für Lauf übernehmen', () => {
     await toDecompose();
     fireEvent.click(screen.getByTestId('view-pattern'));
     await waitFor(() => expect(patternStore.getState().catalog).not.toBeNull());
+    // Maße aus der gewählten Wand; „Für Lauf übernehmen“ steht im festen Fuß der Seitenleiste
+    expect(patternStore.getState().outline.source).toBe('wall:box');
+    expect(screen.getByTestId('pattern-size-source')).toHaveValue('Wand box (600 × 200 mm)');
+    expect(within(screen.getByTestId('pattern-side-footer')).getByTestId('pattern-use-for-run')).toBeInTheDocument();
     patternStore.getState().selectPattern('sinus');
     patternStore.getState().setParam('wavelength_mm', 180);
     patternStore.getState().setParam('layer_order', 'alternate');

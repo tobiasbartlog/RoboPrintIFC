@@ -15,6 +15,11 @@ export interface PatternState {
   presetId: string | null;
   params: PatternValues;
   outline: OutlineState;
+  /**
+   * Die Maße stammen noch nicht von einer Eingabe (Standard oder Vorschlag aus der gewählten Wand). Nur dann
+   * ersetzt `suggestOutline` sie; jede Eingabe und jede Vorlage mit eigenen Maßen beendet das.
+   */
+  outlineAuto: boolean;
   layer: number;
   preview: PatternPreview | null;
   /** Rechnet gerade (Anfrage unterwegs oder entprellt). */
@@ -48,6 +53,8 @@ export interface PatternState {
   resetParam: (name: string) => void;
   resetParams: () => void;
   setOutline: (patch: Partial<OutlineState>) => void;
+  /** Maße vorschlagen (z. B. aus der gewählten Wand beim Öffnen der Werkstatt); wirkt nur, solange `outlineAuto`. */
+  suggestOutline: (outline: OutlineState) => void;
   setLayer: (layer: number) => void;
   save: (name: string, description: string) => Promise<boolean>;
   /** SVG-Text des Kerns für die aktuelle Einstellung (Export). */
@@ -138,6 +145,7 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
       presetId: null,
       params: {},
       outline: DEFAULT_OUTLINE,
+      outlineAuto: true,
       layer: 0,
       preview: null,
       busy: false,
@@ -191,7 +199,7 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
           pattern: preset.pattern,
           presetId: id,
           params,
-          outline: o && 'length_mm' in o ? { length_mm: o.length_mm, thickness_mm: o.thickness_mm, source: 'free' } : get().outline,
+          ...(o && 'length_mm' in o ? { outline: { length_mm: o.length_mm, thickness_mm: o.thickness_mm, source: 'free' }, outlineAuto: false } : {}),
         });
         dropSolve();
         schedule();
@@ -211,9 +219,18 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
         schedule();
       },
       setOutline: (patch) => {
-        set({ outline: { ...get().outline, ...patch } });
+        set({ outline: { ...get().outline, ...patch }, outlineAuto: false });
         dropSolve();
         schedule();
+      },
+      suggestOutline: (outline) => {
+        const s = get();
+        const o = s.outline;
+        if (!s.outlineAuto || (o.source === outline.source && o.length_mm === outline.length_mm && o.thickness_mm === outline.thickness_mm)) return;
+        set({ outline: { ...outline } });
+        dropSolve();
+        // Ohne Katalog rechnet dessen Laden die erste Vorschau ohnehin, dann schon mit diesen Maßen.
+        if (s.catalog) schedule();
       },
       setLayer: (layer) => {
         set({ layer: Math.max(0, Math.round(layer)) });

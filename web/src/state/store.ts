@@ -10,9 +10,10 @@ import { createExportSlice, type ExportSlice } from './exportSlice';
 import { doneOutcome, type JobOutcome } from './jobOutcome';
 import { observe, startTimeline, type JobTimeline } from './jobTiming';
 import { createPlaybackSlice, type PlaybackSlice } from './playback';
+import { paramProblems } from './paramChecks';
 import { DEFAULT_PARAMS, keepExportChoice, type ParamValue, type ParamValues } from './params';
 import { DEFAULT_PATTERN, jobPatternParams, type PatternChoice } from './patternChoice';
-import { makeBasis, stepBlockedReason, stepStatuses, type RunBasis, type StepId, type StepInputs, type StepStatus } from './stepper';
+import { makeBasis, stepBlock, stepBlockedReason, stepStatuses, type RunBasis, type StepId, type StepInputs, type StepStatus } from './stepper';
 
 export interface RunData {
   runId: string;
@@ -30,6 +31,16 @@ export interface JobSlice {
   errorDetail: string | null;
   /** Stufen mit Zeiten, im Browser aus den Abfragen mitgeschrieben (Laufzeit, Restzeit). */
   timeline: JobTimeline | null;
+  /** Abbrechen ist angefragt; bis der Kern „abgebrochen“ meldet, steht „Wird abgebrochen …“. */
+  cancelling: boolean;
+  /**
+   * Abbrechen hat nicht geklappt, die Rechnung läuft weiter. Eigenes Feld statt `error`: Es betrifft nur das
+   * Abbrechen und darf ein späteres Ergebnis nicht als Fehlschlag erscheinen lassen.
+   */
+  cancelError: string | null;
+  cancelErrorDetail: string | null;
+  /** Abfragen des Stands scheitern (Netz, Server); es wird weiter versucht. `since`: erster Fehlschlag (ms). */
+  lost: { since: number; detail: string } | null;
 }
 
 /** Erreichbarkeit des Rechenkerns beim Start: noch unbekannt, erreichbar, nicht erreichbar. */
@@ -90,7 +101,10 @@ export interface AppState extends PlaybackSlice, ExportSlice {
   // job
   job: JobSlice;
   startJob: () => Promise<void>;
-  cancelJob: () => Promise<void>;
+  /** Fragt das Abbrechen an; `false`, wenn die Anfrage scheiterte (die Rechnung läuft dann weiter). */
+  cancelJob: () => Promise<boolean>;
+  /** Bei unterbrochener Verbindung: den Stand sofort erneut abfragen statt nach der Wartezeit. */
+  retryPoll: () => void;
   /** Ausgang der letzten Rechnung (genau einer je Job), für Kopfzeile und Meldungen. */
   jobOutcome: JobOutcome | null;
   /** Ausgang gesehen: Die Kopfzeile zeigt ihn nicht mehr. */
@@ -131,9 +145,31 @@ export interface StoreOptions {
   healthTimeoutMs?: number;
   /** Uhr für die Zeitachse der Rechnung (ms); Standard `Date.now`. */
   now?: () => number;
+  /** Abstand der Abfragen, solange die Verbindung unterbrochen ist (ms, Standard 5000). */
+  lostRetryMs?: number;
+  /** So lange (ms, Standard 2 min) darf die Verbindung fehlen, dann gilt die Rechnung als nicht mehr verfolgbar. */
+  lostGiveUpMs?: number;
 }
 
-const EMPTY_JOB: JobSlice = { jobId: null, state: null, error: null, errorDetail: null, timeline: null };
+const EMPTY_JOB: JobSlice = {
+  jobId: null,
+  state: null,
+  error: null,
+  errorDetail: null,
+  timeline: null,
+  cancelling: false,
+  cancelError: null,
+  cancelErrorDetail: null,
+  lost: null,
+};
+
+const EXAMPLES_ERROR = 'Die Beispielliste konnte nicht geladen werden. Läuft der Server?';
+
+/** HTTP-Status 4xx eines API-Fehlers: Die Anfrage selbst ist falsch (z. B. Job unbekannt), Wiederholen hilft nicht. */
+function clientError(e: unknown): boolean {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500;
+}
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -160,13 +196,27 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
   const pollMs = opts.pollMs ?? 400;
   const healthTimeoutMs = opts.healthTimeoutMs ?? 8000;
   const now = opts.now ?? Date.now;
+  const lostRetryMs = opts.lostRetryMs ?? 5000;
+  const lostGiveUpMs = opts.lostGiveUpMs ?? 120_000;
   let jobToken = 0;
+  /** Weckt die wartende Abfrage vorzeitig („Jetzt versuchen“). */
+  let wake: (() => void) | null = null;
   const layerCache = new Map<string, Promise<PartPatternLayer>>();
 
   return createStore<AppState>()((set, get) => {
     const playback = createPlaybackSlice(set, get, api);
     const exporting = createExportSlice(set, get, api);
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    /** Warten bis zur nächsten Abfrage; `retryPoll` beendet das Warten vorzeitig. */
+    const pause = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          if (wake === done) wake = null;
+          resolve();
+        };
+        const timer = setTimeout(done, ms);
+        wake = done;
+      });
 
     async function openProject(load: () => Promise<ProjectInfo>, name: string) {
       set({ projectBusy: true, projectBusyName: name, projectError: null, projectErrorDetail: null });
@@ -236,12 +286,11 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
       project: null,
       loadExamples: async () => {
         try {
-          set({ examples: await api.listExamples() });
+          const examples = await api.listExamples();
+          // Erfolg nach einem Fehlversuch: dessen Meldung gilt nicht mehr (andere Projektfehler bleiben stehen).
+          set((s) => (s.projectError === EXAMPLES_ERROR ? { examples, projectError: null, projectErrorDetail: null } : { examples }));
         } catch (e) {
-          set({
-            projectError: 'Die Beispielliste konnte nicht geladen werden. Läuft der Server?',
-            projectErrorDetail: errText(e),
-          });
+          set({ projectError: EXAMPLES_ERROR, projectErrorDetail: errText(e) });
         }
       },
       openExample: (path) =>
@@ -276,9 +325,10 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
 
       job: EMPTY_JOB,
       startJob: async () => {
-        const { project, wallId, params, patternChoice, job } = get();
+        // Dieselbe Vorbedingung wie Fuß, Banner und „Erneut starten“ (startBlock); hier als Absicherung.
+        if (startBlock(get())) return;
+        const { project, wallId, params, patternChoice } = get();
         if (!project || !wallId) return;
-        if (job.state && (job.state.state === 'queued' || job.state.state === 'running')) return;
         const token = ++jobToken;
         const basis = makeBasis(project.project_id, wallId, params, patternChoice);
         set({
@@ -296,11 +346,31 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
           if (token !== jobToken) return;
           set((s) => ({ job: { ...s.job, jobId } }));
           for (;;) {
-            await sleep(pollMs);
+            await pause(get().job.lost ? lostRetryMs : pollMs);
             if (token !== jobToken) return;
-            const st = await api.getJob(jobId);
+            let st: JobState;
+            try {
+              st = await api.getJob(jobId);
+            } catch (e) {
+              if (token !== jobToken) return;
+              // Eine gescheiterte Abfrage beendet die Rechnung nicht: Sie läuft auf dem Server weiter. Erst ein
+              // 4xx (Job unbekannt) oder eine lange Unterbrechung geben auf.
+              const since = get().job.lost?.since ?? now();
+              if (clientError(e) || now() - since >= lostGiveUpMs) throw e;
+              set((s) => ({ job: { ...s.job, lost: { since, detail: errText(e) } } }));
+              continue;
+            }
             if (token !== jobToken) return;
-            set((s) => ({ job: { ...s.job, state: st, timeline: s.job.timeline ? observe(s.job.timeline, st, now()) : null } }));
+            const ended = st.state !== 'queued' && st.state !== 'running';
+            set((s) => ({
+              job: {
+                ...s.job,
+                state: st,
+                lost: null,
+                timeline: s.job.timeline ? observe(s.job.timeline, st, now()) : null,
+                ...(ended ? { cancelling: false, cancelError: null, cancelErrorDetail: null } : {}),
+              },
+            }));
             if (st.state === 'done' && st.run_id) {
               const run = await loadRunData(st.run_id, basis);
               if (token !== jobToken) return;
@@ -326,18 +396,32 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
           const error = rejected
             ? 'Die Einstellungen wurden abgelehnt. Druckmuster oder Parameter ändern und erneut starten.'
             : 'Die Rechnung konnte nicht gestartet oder verfolgt werden. Verbindung prüfen und erneut versuchen.';
-          set((s) => ({ job: { ...s.job, state: null, error, errorDetail: errText(e) }, jobOutcome: fail(error, errText(e)) }));
+          set((s) => ({
+            job: { ...s.job, state: null, error, errorDetail: errText(e), lost: null, cancelling: false, cancelError: null, cancelErrorDetail: null },
+            jobOutcome: fail(error, errText(e)),
+          }));
         }
       },
+      retryPoll: () => wake?.(),
       jobOutcome: null,
       dismissJobOutcome: () => set((s) => (s.jobOutcome && !s.jobOutcome.dismissed ? { jobOutcome: { ...s.jobOutcome, dismissed: true } } : s)),
       cancelJob: async () => {
         const { job } = get();
-        if (!job.jobId) return;
+        if (!job.jobId) return false;
+        if (job.cancelling) return true;
+        const jobId = job.jobId;
+        set((s) => ({ job: { ...s.job, cancelling: true, cancelError: null, cancelErrorDetail: null } }));
         try {
-          await api.cancelJob(job.jobId);
+          await api.cancelJob(jobId);
+          return true;
         } catch (e) {
-          set((s) => ({ job: { ...s.job, error: 'Abbrechen hat nicht geklappt.', errorDetail: errText(e) } }));
+          // Nur, wenn noch derselbe Job läuft; die Rechnung geht weiter, Abbrechen bleibt möglich.
+          if (get().job.jobId === jobId && isJobRunning(get())) {
+            set((s) => ({
+              job: { ...s.job, cancelling: false, cancelError: 'Abbrechen hat nicht geklappt. Die Rechnung läuft weiter; erneut versuchen.', cancelErrorDetail: errText(e) },
+            }));
+          }
+          return false;
         }
       },
 
@@ -437,4 +521,28 @@ export function selectBlocked(s: AppState, step: StepId): string | null {
 export function isJobRunning(s: AppState): boolean {
   const st = s.job.state?.state;
   return st === 'queued' || st === 'running';
+}
+
+/**
+ * Warum „Zerlegen & prüfen“ bzw. „Neu prüfen“ gerade nicht starten kann, und wo das Fehlende zu erledigen ist; null =
+ * frei. Eine Quelle für den Fuß von Schritt 2, das Veraltet-Banner, „Erneut starten“ und `startJob` selbst.
+ * `settings`: Der Weg führt zu den Druckeinstellungen (in Schritt 2 aufgeklappt).
+ */
+export interface StartBlock {
+  text: string;
+  goto: StepId | null;
+  settings?: boolean;
+}
+
+export function startBlock(s: AppState): StartBlock | null {
+  if (isJobRunning(s)) return { text: 'Die Rechnung läuft bereits.', goto: null };
+  const block = stepBlock('decompose', stepInputs(s));
+  if (block) return { text: block.full, goto: block.target };
+  // Ein direkt geöffneter Lauf hat kein Projekt: Neu rechnen braucht Modell und Wand.
+  if (!s.project || !s.wallId) return { text: 'Erst im Schritt Modell eine Wand wählen.', goto: 'model' };
+  const problems = paramProblems(s.params);
+  if (problems.length) {
+    return { text: `Erst die Druckeinstellungen korrigieren: ${problems.map((p) => p.label).join(', ')}.`, goto: 'decompose', settings: true };
+  }
+  return null;
 }

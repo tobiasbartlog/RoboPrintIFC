@@ -4,7 +4,7 @@ import { formatDuration } from '../state/moduleView';
 import { dialectOf, drlFileName, previewPart, programRows, visibleRows, type ProgramRow } from '../state/exportPlan';
 import { CATEGORY_LABEL, type ModuleCategory } from '../state/runResult';
 import { useAppStore } from '../state/storeContext';
-import { ErrorNote } from './common';
+import { BreakableId, ErrorNote } from './common';
 import { CheckIcon, DownloadIcon, EyeIcon, PlayIcon } from './icons';
 import { saveText } from './saveFile';
 import { useFlash } from './timing';
@@ -17,11 +17,12 @@ const BADGE_COLOR: Record<ModuleCategory, string> = {
   nicht_machbar: 'orange',
 };
 
-/** Modul-ID mit Umbruchstellen nach jedem Unterstrich. */
-function breakable(id: string) {
-  const parts = id.split('_');
-  return parts.map((p, i) => (i < parts.length - 1 ? [p, '_', <wbr key={i} />] : p));
-}
+/**
+ * Gewählte Zeile: Balken links in der Primärfarbe und ein Hauch davon als Grund. Kein volles Primär-Hell: Darauf
+ * fallen rote Badges und Links unter 4,5 : 1 (siehe theme.test.ts).
+ */
+const SELECTED_BG = 'color-mix(in srgb, var(--mantine-primary-color-filled) 5%, transparent)';
+const SELECTED_BAR = 'inset 3px 0 0 var(--mantine-primary-color-filled)';
 
 /** Hook für die Programme des Laufs: Zeilen, Modul der Vorschau und die Wahl dafür. */
 export function useProgramRows(): { rows: ProgramRow[]; current: string | null; choose: (partId: string) => void } {
@@ -103,7 +104,8 @@ export function ExportTable({ stale }: { stale: boolean }) {
           {shown.map((r) => {
             const selected = r.partId === current;
             const done = saved.active === r.partId;
-            const rowBg = selected ? 'var(--mantine-primary-color-light)' : undefined;
+            const rowBg = selected ? SELECTED_BG : undefined;
+            const bar = selected ? { boxShadow: SELECTED_BAR } : undefined;
             return [
               <Table.Tr
                 key={r.partId}
@@ -112,10 +114,10 @@ export function ExportTable({ stale }: { stale: boolean }) {
                 data-printable={r.printable}
                 style={{ background: rowBg, borderBottom: r.reason ? 0 : undefined }}
               >
-                <Table.Td>
+                <Table.Td style={bar}>
                   {/* Lange IDs (house_right_front_r0_c0) brechen an den Unterstrichen, der Status steht darunter. */}
                   <Text size="sm" fw={selected ? 700 : 600} style={{ overflowWrap: 'anywhere' }}>
-                    {breakable(r.partId)}
+                    <BreakableId id={r.partId} />
                   </Text>
                   <Badge
                     size="sm"
@@ -160,7 +162,7 @@ export function ExportTable({ stale }: { stale: boolean }) {
               </Table.Tr>,
               r.reason ? (
                 <Table.Tr key={`${r.partId}-reason`} style={{ background: rowBg }}>
-                  <Table.Td colSpan={3} pt={0}>
+                  <Table.Td colSpan={3} pt={0} style={bar}>
                     <Text size="xs" c="var(--mantine-color-red-text)" data-testid={`export-warning-${r.partId}`}>
                       {r.reason}{' '}
                       <Anchor
