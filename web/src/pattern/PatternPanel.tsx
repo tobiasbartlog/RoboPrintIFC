@@ -335,6 +335,8 @@ function UseForRun() {
           const before = app.patternChoice;
           const choice = choiceFromBuilder(ps.catalog, ps.pattern, ps.presetId, ps.params);
           app.replacePatternChoice(choice);
+          // Mit Lauf zeigt Schritt 2 sonst das Ergebnis; nach der Übernahme gehören die Einstellungen nach vorn.
+          app.setSettingsOpen(true);
           app.setStep(hasWall ? 'decompose' : 'model');
           setView('flow');
           // Die Ansicht wechselt; die Bestätigung kommt deshalb als Meldung, mit Rückweg.

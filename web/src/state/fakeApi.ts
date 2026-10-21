@@ -27,7 +27,13 @@ export interface FakeOptions {
   latencyMs?: number;
 }
 
-const STAGES = ['Zerlegen', 'Platzieren', 'Planen', 'Prüfen'];
+/** Stufen und Meldungen wie beim Kern (pipeline.py), damit Stufenliste und Modulraster im Fake etwas zeigen. */
+function fakeStage(progress: number, nParts: number): { stage: string; message: string } {
+  if (progress < 0.15) return { stage: 'load', message: 'Szenario geladen' };
+  if (progress < 0.4) return { stage: 'decompose', message: `${nParts} Teil(e)` };
+  if (progress < 0.85) return { stage: 'plan', message: `Teil ${Math.min(nParts, 1 + Math.floor(((progress - 0.4) / 0.45) * nParts))}/${nParts}` };
+  return { stage: 'export', message: `Export ${nParts}/${nParts}` };
+}
 
 export function createFakeApi(opts: FakeOptions = {}): ApiPort {
   const mode = opts.mode ?? 'fixture';
@@ -109,10 +115,9 @@ export function createFakeApi(opts: FakeOptions = {}): ApiPort {
       if (!j) throw new Error(`Unbekannter Job ${jobId}`);
       if (j.cancelled) return { state: 'cancelled', progress: j.calls / polls, stage: null, message: 'Abgebrochen', run_id: null };
       j.calls++;
-      if (j.calls >= polls) return { state: 'done', progress: 1, stage: 'Prüfen', message: null, run_id: 'run_demo' };
+      if (j.calls >= polls) return { state: 'done', progress: 1, stage: 'done', message: 'fertig', run_id: 'run_demo' };
       const progress = j.calls / polls;
-      const stage = STAGES[Math.min(STAGES.length - 1, Math.floor(progress * STAGES.length))] ?? null;
-      return { state: 'running', progress, stage, message: 'Teil P01', run_id: null };
+      return { state: 'running', progress, ...fakeStage(progress, Math.max(1, summary.parts.length)), run_id: null };
     },
     async cancelJob(jobId: string) {
       await wait();

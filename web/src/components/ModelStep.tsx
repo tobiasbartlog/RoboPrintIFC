@@ -1,7 +1,6 @@
 import { Badge, Button, FileButton, Group, Paper, Progress, Radio, Skeleton, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
-import type { WallEntry } from '../contracts';
-import { modelSummary, wallReasonText } from '../state/stepSummary';
+import { modelSummary, wallDims, wallReasonText } from '../state/stepSummary';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { EmptyState, ErrorNote, Reason } from './common';
 import { ArrowRightIcon, CheckIcon, CubeIcon, XIcon } from './icons';
@@ -29,11 +28,6 @@ function ModelLoading({ name }: { name: string | null }) {
       ))}
     </Stack>
   );
-}
-
-function dims(w: WallEntry): string {
-  const n = (v: number) => Math.round(v).toLocaleString('de-DE');
-  return `${n(w.length_mm)} × ${n(w.height_mm)} × ${n(w.thickness_mm)} mm`;
 }
 
 export function ModelStep() {
@@ -187,7 +181,7 @@ export function ModelStep() {
                         </Text>
                         <Group gap="xs">
                         <Text size="xs" c="dimmed" data-testid={`wall-dims-${w.wall_id}`}>
-                          L × H × D {dims(w)}
+                          L × H × D {wallDims(w)}
                         </Text>
                         <Badge
                           size="sm"

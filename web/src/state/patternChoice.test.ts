@@ -9,8 +9,10 @@ import {
   DEFAULT_PATTERN,
   isDefaultPattern,
   jobPatternParams,
+  patternCards,
   patternChanged,
   selectionOf,
+  visibleCards,
 } from './patternChoice';
 import { createAppStore, selectStatuses } from './store';
 
@@ -161,5 +163,41 @@ describe('Musterwahl im Store', () => {
     const b = await store.getState().loadPatternLayer('P01', 2);
     expect(a).toBe(b);
     expect(a.layer).toBe(2);
+  });
+});
+
+describe('Musterkarten', () => {
+  const catalog = {
+    base_patterns: ['none', 'schalen'],
+    core_params: [],
+    presets: [],
+    patterns: [
+      { name: 'fugenwand', role: 'full', label: 'Fugenwand (Sollbruchstellen)' },
+      { name: 'schalen', role: 'full', label: 'Schalen ohne Infill' },
+      { name: 'sinus', role: 'infill', label: 'Sinuswelle' },
+      { name: 'aussenwelle', role: 'outfill', label: 'Gewellte Außenschale (O1)' },
+      { name: 'waben', role: 'infill', label: 'Waben' },
+    ].map((p) => ({ ...p, description: '', family: p.name, layer_invariant: true, params: [], fill_params: [] })),
+  } as unknown as PatternCatalog;
+
+  it('„Kein Muster“ zuerst, dann Infill, Außenhaut, ganze Wand; Basismuster entfallen', () => {
+    const cards = patternCards(catalog);
+    expect(cards.map((c) => c.selection)).toEqual(['none', 'infill:sinus', 'infill:waben', 'outfill:aussenwelle', 'outfill:fugenwand']);
+    expect(cards[0]).toMatchObject({ thumb: 'schalen', short: 'Kein Muster' });
+    expect(cards.map((c) => c.short)).toContain('Fugenwand');
+    expect(cards.find((c) => c.thumb === 'aussenwelle')).toMatchObject({ short: 'Gewellte Außenschale', role: 'Außenhaut' });
+    // Die Auswahlwerte passen zur Auswahlliste
+    expect(choiceForSelection(cards[4]!.selection, DEFAULT_PATTERN).outfill_pattern).toBe('fugenwand');
+  });
+
+  it('ohne Katalog nur „Kein Muster“', () => {
+    expect(patternCards(null).map((c) => c.selection)).toEqual(['none']);
+  });
+
+  it('die gewählte Karte ist immer sichtbar', () => {
+    const cards = patternCards(catalog);
+    expect(visibleCards(cards, 'none', 3).map((c) => c.selection)).toEqual(['none', 'infill:sinus', 'infill:waben']);
+    expect(visibleCards(cards, 'outfill:fugenwand', 3).map((c) => c.selection)).toEqual(['none', 'infill:sinus', 'outfill:fugenwand']);
+    expect(visibleCards(cards, 'preset:x', 3)).toHaveLength(3);
   });
 });

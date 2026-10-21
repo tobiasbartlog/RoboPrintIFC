@@ -1132,3 +1132,87 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
   127.0.0.1:5173 (15:10, Elternprozess weg) habe ich beendet; an ihm hing ein Firefox-Tab. Die App ist weiter
   unter http://localhost:5173 erreichbar (Vite aus dev.ps1). Hinweis: `netstat` meldet hier „ABHÖREN“, ein
   `grep LISTEN` findet nichts; so blieben diese Server bisher unbemerkt.
+
+### 2026-10-21 17:15 Viewer-UX: Schritt 2 Einrichten, Rechnet, Ergebnis (Paket 2)
+- Auftrag: Paket 2 des freigegebenen UX-Redesigns, Vorlage die Artboards „Einrichten“, „Rechnet“ und „Ergebnis“.
+  Baut auf 1a/1b auf. Keine neue Abhängigkeit, kein Eingriff in `core/`, `spec/`, `verify/`.
+- **Drei Zustände der Seitenleiste** (`components/DecomposeStep.tsx`, `decomposeMode`): „Einrichten“ (kein Lauf
+  oder „Ändern“ geklickt), „Rechnet“ (Job läuft), „Ergebnis“ (Lauf da). Ob die Einstellungen bei vorhandenem Lauf
+  aufgeklappt sind, steht im Store (`settingsOpen`): „Ändern“, „Einstellungen ändern“ am Problem und „Für Lauf
+  übernehmen“ in der Werkstatt öffnen sie; ein neuer Lauf, ein anderes Projekt oder ein Direkteinstieg klappen
+  sie zu. Mit Lauf führt „Zurück zum Ergebnis“ oben zurück. Wechselt der Zustand, beginnt der Inhalt oben
+  (`StepLayout` `scrollKey`; vorher öffnete „Ändern“ die Einstellungen mitten in der Liste).
+- **Fuß mit genau einer Hauptaktion:** ohne Lauf „Zerlegen & prüfen“; Ergebnis aktuell → nur „Weiter zur
+  Simulation“ (neu prüfen mit gleichen Einstellungen ergäbe dasselbe); veraltet → „Neu prüfen“ gefüllt plus
+  „Weiter zur Simulation“; Einrichten mit aktuellem Lauf → „Neu prüfen“ gesperrt mit Grund („Seit dem Lauf ist
+  nichts geändert …“), damit sichtbar ist, wo es nach einer Änderung weitergeht; Rechnet → „Rechnet …“ gesperrt
+  mit Grund. Behoben beim Sichten: Ein einzelner Knopf mit `flex: 1` fiel in der Spalte des Stacks auf
+  Zeilenhöhe zusammen; die Knöpfe stehen jetzt immer in einer Zeile.
+- **Einrichten** (`components/DecomposeSettings.tsx`, `PatternChoice.tsx`, `PatternCards.tsx`): Wand als Kachel
+  (Name, L × H × D, „Ändern“ → Modell; `decompose-wall`, `decompose-wall-change`). Druckmuster als Bildkarten:
+  „Kein Muster“ und alle Muster des Katalogs (Infill, Außenhaut, ganze Wand), jede mit einer kleinen Vorschau vom
+  Kern (`POST /api/patterns/preview`, Standardregler, 600 × 200 mm, Schicht 0; „Kein Muster“ zeigt das
+  Basismuster „schalen“). Die Vorschauen holt der Musterstore einmal je Muster (`thumbs`, `loadThumbs`). Zwei
+  Reihen sind sichtbar, die gewählte Karte immer, der Rest hinter „Alle n Muster zeigen“ (`patternCards`,
+  `visibleCards` in `state/patternChoice.ts`). Die Auswahlliste bleibt als „Alle Muster und gespeicherten
+  Vorlagen“ (`pattern-choice-select`, unverändert für die e2e-Specs), dazu die Schichtfolge. „In der Werkstatt
+  anpassen“ öffnet die Werkstatt auf dem hier gewählten Muster bzw. der Vorlage (ihre Regler bleiben, wenn sie es
+  schon zeigt). Druckeinstellungen mit „n geändert“ und „Alle zurücksetzen · Rückgängig“ aus 1b unverändert.
+- **Rechnet** (`components/JobProgressCard.tsx`, Hauptfläche): Karte mittig über der gedämpften 3D-Ansicht (erst
+  nach 0,3 s, z-Index über den 3D-Beschriftungen): „Wand X wird zerlegt und geprüft“, Prozent groß, Balken,
+  „läuft seit … · noch etwa …“ bzw. „Restzeit wird geschätzt …“, Stufenliste (erledigt mit Haken und Dauer, aktiv
+  mit Kreisel und Stand „Modul 3 von 12“, wartend), Modulraster „Module, live“ aus „Teil i/n“, „Rechnung
+  abbrechen“ mit Rückfrage („Weiterrechnen“ / „Ja, abbrechen“, danach „Wird abgebrochen …“). Seitenleiste:
+  Einstellungen gesperrt mit Hinweis und „Dieser Lauf“ (Wand, Muster, Abweichungen vom Standard, Modulhöhe,
+  Dialekt). `job-progress`, `job-cancel`, `job-stage`, `job-percent` und `job-message` sitzen in der Karte.
+- **Zeitachse rein und getestet** (`state/jobTiming.ts`): Der Store schreibt bei jeder Abfrage die Stufe mit
+  Zeitstempel mit (`job.timeline`; die Uhr ist für Tests austauschbar: `StoreOptions.now`). Stufen in der
+  Reihenfolge des Kerns (`load`, `decompose`, `plan`, `export`; Unbekanntes hinten). Eine nie gemeldete Stufe vor
+  der laufenden gilt als erledigt ohne Dauer (IFC plant schon beim Zerlegen, `plan` kommt dort nicht). Die
+  Restzeit erscheint erst nach ≥ 5 % Fortschritt und ≥ 3 s seit dem Anker (erster Messpunkt nach der
+  Vorbereitung), gerechnet aus der Geschwindigkeit seit dem Anker und grob gerundet („35 s“, „4 min“).
+  Kernmeldungen in Nutzersprache („Teil 3/12“ → „Modul 3 von 12“, „H*-Suche“ → „größte machbare Modulhöhe wird
+  gesucht“). Die Fake-API meldet jetzt die Stufen des Kerns mit „Teil i/n“ statt eigener deutscher Stufennamen.
+- **Ergebnis** (`components/RunResult.tsx`, `ModuleGroups.tsx`, `state/runResult.ts`): Ergebniskarte mit
+  Statusbalken je Kategorie (machbar, machbar mit Warnung, Kollision, unerreichbar grau schraffiert, sonst nicht
+  machbar; unerreichbar zählt nie als Kollision oder frei) und Kennzahlen (`RunStats`: Module · Geometrien,
+  Druckzeit, kleinster Abstand mit echtem Minus und rot unter 0, höchstes Modul · Grenze); veraltet mit
+  Kennzeichen. Je nicht machbarer Geometrie ein Hinweis (`part-cause-<id>`): „P12 und 3 gleiche sind nicht
+  machbar. Werkzeug ↔ Druckstand zu nah (−3,5 mm), erstmals bei 1:16,5 min. Dazu 0,5 % der Bahn
+  unerreichbar.“ Dazu „In der Simulation ansehen“ (`inspectPart`: Modul wählen, pausiert auf den Zeitpunkt der
+  Ursache, Simulation öffnen), „Einstellungen ändern“ und der Rohtext unter „Details anzeigen“; höchstens drei
+  Hinweise, der Rest steht in der Liste. „Module nach Geometrie“ (`part-list`): je Gruppe eine aufklappbare Zeile
+  (Statussymbol, „P01 und 17 gleiche“, `part-status-<id>` mit genau dem Statustext, `part-dmin-<id>`,
+  Schichten); aufgeklappt ist die Gruppe des gezeigten Moduls mit Bahnpunkten, Musterkennzahlen,
+  Schichtvorschau, „Abspielen“ und den Modulen der Gruppe. „Einstellungen dieses Laufs“ steht in einer Zeile aus
+  der Laufbasis („Sinuswelle · wechselnd · 1 Einstellung geändert“) mit „Ändern“.
+- **Wandansicht als Übersicht** (`components/ModuleMinimap.tsx`, optionaler Punkt 4): oben rechts über der
+  3D-Ansicht in Schritt 2 mit Lauf (nicht während der Rechnung). `ModuleRaster` kompakt, nach Kategorie gefärbt,
+  Zellen per Klick und Tastatur wählbar (`role="button"`, Enter/Leertaste). `module-raster` und `module-cell-*`
+  sitzen dort (G6 prüft sie). Die Kontaktbeschriftung der Simulation bekommt wie die Wandbeschriftung
+  `zIndexRange [5, 0]`, sonst lag sie über den Karten der App.
+- Tests: neu `state/jobTiming.test.ts`, `state/runResult.test.ts`, `components/DecomposeStep.test.tsx` (drei
+  Zustände, Abbrechen mit Rückfrage, Sprung zur kritischen Stelle, veraltet, Weg in die Werkstatt); erweitert
+  `store.test.ts` (Zeitachse, `settingsOpen`, `inspectPart`) und `patternChoice.test.ts` (Karten). Angepasst,
+  weil sich der Aufbau geändert hat: `App.test.tsx` (aktuelles Ergebnis ohne „Neu prüfen“, „Ändern“ und zurück),
+  `PatternRun.test.tsx` (mit Lauf erst „Ändern“), e2e `shell.spec.ts` (mit Ergebnis erst „Ändern“, dann die
+  Gruppe Geschwindigkeit öffnen) und `muster-ablauf.spec.ts` (Abbrechen fragt nach: `job-cancel-confirm`). Keine
+  Zusicherung abgeschwächt; `g6.spec.ts` unverändert.
+- Prüfung lokal: web lint und typecheck grün; vitest 38 Dateien/277 Tests grün (172 act-Warnungen statt 128: die
+  neue App-Testdatei und die Vorschauen der Musterkarten, gleiche asynchrone Art wie bisher). e2e shell, params,
+  player, scene, start, muster, muster-ablauf, muster-fuellung (13) grün gegen Fake bzw. die echte API. G6 lief
+  lokal grün mit `G6_RUN_S1=local/S1 G6_RUN_S3=local/S3` (Spec unverändert; die g6-Screenshots habe ich danach
+  auf den Stand vor dem Lauf zurückgesetzt). Sichtprüfung 1440 × 900 hell und dunkel, dazu 1280 × 800:
+  Einrichten (echter Katalog, alle Karten, geänderte Einstellung), Rechnet (echter Job S1, Rückfrage,
+  abgebrochen), Ergebnis aktuell, mit Problem und veraltet, „Ändern“, Sprung in die Simulation (steht bei 1:16,5
+  auf der Kollision). Kein horizontaler Überlauf. Behoben beim Sichten: zusammengefallener Fußknopf, Scrollstand
+  nach „Ändern“, 3D-Beschriftung über der Karte, Wandmaße doppelt und umbrochen in der Wandkachel, umbrochene
+  Knöpfe im Problemhinweis, „seit 1,3 s“ neben „läuft seit 1 s“.
+- Offen: G6 im nächsten Cloud-verify mit `verify/S1` und `verify/S3` bestätigen (lokal grün mit `local/S1`,
+  `local/S3`). Bei einem einzelnen Modul (S1) bleibt die Restzeit bis zum Ende „wird geschätzt“: Der Kern meldet
+  in `plan` erst nach dem Modul Fortschritt; für eine Schätzung bräuchte es Fortschritt innerhalb eines Moduls
+  (Kern, nicht Teil dieses Pakets). Beim Fixture `run_demo` liegt das Modul in der Wandansicht halb außerhalb der
+  Wand (Lage im Fixture, schon vorher so). „Fertig vor 2 min“ aus dem Artboard fehlt, weil der Lauf im Store keine
+  Endzeit trägt. Die Szenenlegende steht weiter oben links; das Simulationspaket kann sie ins Dock ziehen. Lokal
+  laufen API (127.0.0.1:8765) und Vite ([::1]:5173) aus `scripts/dev.ps1` von 14:26 weiter (nicht angefasst).
+  Mein Vite auf 127.0.0.1:5173 ist beendet, die vier echten Jobs der Sichtprüfung sind abgebrochen.

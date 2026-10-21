@@ -6,6 +6,8 @@ import { DecomposeStep } from './components/DecomposeStep';
 import { ExportStep } from './components/ExportStep';
 import { ArrowLeftIcon } from './components/icons';
 import { JobNotifier } from './components/JobNotifier';
+import { JobProgressCard } from './components/JobProgressCard';
+import { ModuleMinimap } from './components/ModuleMinimap';
 import { SceneLoading } from './components/SceneLoading';
 import { ConnectionGate } from './components/StartScreen';
 import { SceneLegend } from './components/SceneLegend';
@@ -166,7 +168,9 @@ function Shell({ initialView }: { initialView: View }) {
                 <WallPreviewLayer />
                 <SceneEmptyHint />
                 <SceneLegend />
+                <ModuleMinimap />
                 <SceneLoading />
+                <JobProgressCard />
               </>
             )}
           </Box>

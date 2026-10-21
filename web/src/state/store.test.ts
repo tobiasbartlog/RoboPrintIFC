@@ -141,3 +141,51 @@ describe('Store gegen Fake-API', () => {
     expect(store.getState().wallView).toBe('haus');
   });
 });
+
+describe('Schritt 2: Zeitachse, Einstellungen, Sprung in die Simulation', () => {
+  it('schreibt die Stufen der Rechnung mit Zeiten mit (Uhr austauschbar)', async () => {
+    let clock = 1000;
+    const store = createAppStore(createFakeApi({ mode: 'ok', polls: 8 }), {
+      pollMs: 1,
+      now: () => (clock += 500),
+    });
+    await store.getState().openExample('fixture/run_demo');
+    store.getState().selectWall('box');
+    await store.getState().startJob();
+    await until(() => store.getState().run !== null);
+    const tl = store.getState().job.timeline;
+    expect(tl?.startMs).toBe(1500);
+    expect(tl?.endMs).not.toBeNull();
+    // Fake meldet die Stufen des Kerns: Laden, Zerlegen, Planen (Teil 1/1), Programme; die erste beginnt mit dem Job
+    expect(tl?.spans.map((s) => s.stage)).toEqual(['load', 'decompose', 'plan', 'export']);
+    expect(tl?.spans[0]?.startMs).toBe(1500);
+    expect(tl?.spans.find((s) => s.stage === 'plan')?.message).toBe('Teil 1/1');
+    expect(tl?.spans.every((s) => s.endMs !== null && s.endMs >= s.startMs)).toBe(true);
+  });
+
+  it('„Ändern“ öffnet die Einstellungen; ein neuer Lauf klappt sie zu', async () => {
+    const store = await ready();
+    store.getState().setSettingsOpen(true);
+    expect(store.getState().settingsOpen).toBe(true);
+    const p = store.getState().startJob();
+    expect(store.getState().settingsOpen).toBe(false);
+    await p;
+    await until(() => store.getState().run !== null);
+    store.getState().setSettingsOpen(true);
+    await store.getState().openExample('fixture/run_demo');
+    expect(store.getState().settingsOpen).toBe(false);
+  });
+
+  it('inspectPart wählt das Modul, springt pausiert zum Zeitpunkt und öffnet die Simulation', async () => {
+    const store = await ready('fixture');
+    await store.getState().startJob();
+    await until(() => store.getState().run !== null);
+    store.setState({ playing: true });
+    store.getState().inspectPart('P01', 76.5);
+    const s = store.getState();
+    expect(s).toMatchObject({ step: 'simulation', partId: 'P01', t: 76.5, playing: false });
+    // ohne Zeitpunkt vom Anfang
+    store.getState().inspectPart('P01');
+    expect(store.getState().t).toBe(0);
+  });
+});

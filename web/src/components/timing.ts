@@ -50,3 +50,15 @@ export function useFlash(ms: number = FLASH_MS): { active: string | null; flash:
   );
   return { active, flash };
 }
+
+/** Aktuelle Uhrzeit (ms), solange `active` alle `intervalMs` neu; für Laufzeiten, die mitzählen. */
+export function useNow(intervalMs = 1000, active = true): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs, active]);
+  return now;
+}

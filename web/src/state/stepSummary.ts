@@ -6,6 +6,12 @@ import type { PartEntry, ProjectInfo, TrajectorySummary, WallEntry } from '../co
 
 const num = (n: number) => n.toLocaleString('de-DE');
 
+/** Wandmaße „L × H × D mm“ mit Tausenderpunkt, gerundet auf mm. */
+export function wallDims(w: Pick<WallEntry, 'length_mm' | 'height_mm' | 'thickness_mm'>): string {
+  const n = (v: number) => Math.round(v).toLocaleString('de-DE');
+  return `${n(w.length_mm)} × ${n(w.height_mm)} × ${n(w.thickness_mm)} mm`;
+}
+
 /** Aufzählung „P01, P02 und P03“. */
 export function listing(items: string[]): string {
   if (items.length <= 1) return items.join('');

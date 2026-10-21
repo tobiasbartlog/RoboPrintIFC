@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Paper, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Anchor, Badge, Button, Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { useEffect, useMemo } from 'react';
 import { usePatternStore, usePatternStoreApi } from '../state/patternContext';
 import {
@@ -13,13 +13,15 @@ import {
 import { useAppStore } from '../state/storeContext';
 import { useSetView } from '../state/viewContext';
 import { Reason } from './common';
+import { ArrowRightIcon } from './icons';
+import { PatternCards } from './PatternCards';
 
 const NONE = { value: 'none', label: 'Kein Muster (Standard)' };
 
 /**
- * Musterwahl im Ablauf: Muster oder gespeichertes Muster und Schichtfolge für den nächsten Lauf.
- * Der Standard (kein Muster, Schichtfolge „Standard“) schneidet wie bisher. Namen und Rollen kommen
- * aus dem Katalog der API; die Wahl geht als Jobparameter bis in den Lauf (`pattern_preset`,
+ * Musterwahl im Ablauf: Muster als Bildkarten, gespeicherte Vorlagen (und alle Muster) in der Auswahlliste, dazu
+ * die Schichtfolge. Der Standard (kein Muster, Schichtfolge „Standard“) schneidet wie bisher. Namen und Rollen
+ * kommen aus dem Katalog der API; die Wahl geht als Jobparameter bis in den Lauf (`pattern_preset`,
  * `infill_pattern`, `outfill_pattern`, `layer_order`, `pattern_params`).
  */
 export function PatternChoice() {
@@ -61,14 +63,15 @@ export function PatternChoice() {
       },
     ].filter((g) => g.items.length > 0);
     const all = [NONE, ...groups.flatMap((g) => g.items)];
-    // Eine Wahl, die der Katalog nicht kennt (z. B. aus dem Musterersteller), bleibt sichtbar.
+    // Eine Wahl, die der Katalog nicht kennt (z. B. aus der Musterwerkstatt), bleibt sichtbar.
     const current = selectionOf(choice);
     const extra = all.some((o) => o.value === current) ? [] : [{ value: current, label: choiceSummary(choice, catalog).split(' · ')[0] ?? current }];
     return [NONE, ...extra, ...groups];
   }, [catalog, choice]);
 
   const changed = patternChanged(choice);
-  const none = selectionOf(choice) === 'none';
+  const selection = selectionOf(choice);
+  const none = selection === 'none';
   const nParams = (() => {
     try {
       return Object.keys(JSON.parse(choice.pattern_params || '{}') as object).length;
@@ -76,79 +79,103 @@ export function PatternChoice() {
       return 0;
     }
   })();
+  const select = (v: string) => replace(choiceForSelection(v, choice));
+  // „In der Werkstatt anpassen“ öffnet die Werkstatt auf dem hier gewählten Muster bzw. der Vorlage. Ist sie dort
+  // schon gewählt, bleiben ihre Regler stehen.
+  const openWorkshop = () => {
+    const ps = patternStore.getState();
+    const name = choice.infill_pattern !== 'none' ? choice.infill_pattern : choice.outfill_pattern !== 'none' ? choice.outfill_pattern : null;
+    if (choice.pattern_preset && ps.presetId !== choice.pattern_preset && ps.catalog?.presets.some((p) => p.id === choice.pattern_preset)) {
+      ps.selectPreset(choice.pattern_preset);
+    } else if (!choice.pattern_preset && name && ps.pattern !== name && ps.catalog?.patterns.some((p) => p.name === name)) {
+      ps.selectPattern(name);
+    }
+    setView('pattern');
+  };
 
   return (
-    <Paper withBorder p="xs" data-testid="pattern-choice" data-changed={changed > 0}>
-      <Stack gap="xs">
-        <Group justify="space-between" gap="xs">
-          <Group gap="xs" wrap="nowrap">
-            <Text fw={600}>Druckmuster</Text>
-            {changed ? (
-              <Badge variant="light" data-testid="pattern-choice-changed">
-                {changed} geändert
-              </Badge>
-            ) : null}
-          </Group>
+    <Stack gap="xs" component="section" aria-labelledby="pattern-choice-title" data-testid="pattern-choice" data-changed={changed > 0}>
+      <Group justify="space-between" gap="xs" style={{ rowGap: 4 }}>
+        <Group gap="xs" wrap="nowrap">
+          <Text fw={600} id="pattern-choice-title">
+            Druckmuster
+          </Text>
           {changed ? (
-            <Button variant="default" size="compact-xs" onClick={reset} data-testid="pattern-choice-reset">
-              Auf Standard
-            </Button>
+            <Badge variant="light" data-testid="pattern-choice-changed">
+              {changed} geändert
+            </Badge>
           ) : null}
         </Group>
+        {changed ? (
+          <Button variant="default" size="compact-xs" onClick={reset} data-testid="pattern-choice-reset">
+            Auf Standard
+          </Button>
+        ) : null}
+      </Group>
 
-        <Select
-          label="Muster"
+      <PatternCards selection={selection} onSelect={select} />
+
+      <Select
+        label="Alle Muster und gespeicherten Vorlagen"
+        size="xs"
+        allowDeselect={false}
+        data={data}
+        value={selection}
+        onChange={(v) => v && select(v)}
+        comboboxProps={{ withinPortal: true }}
+        data-testid="pattern-choice-select"
+      />
+      <Reason text={catalogError && !catalog ? 'Der Musterkatalog ist nicht erreichbar. Ohne ihn lässt sich kein Muster wählen; der Lauf schneidet dann wie bisher.' : null} testid="pattern-choice-reason" />
+
+      <Stack gap={2}>
+        <Text size="xs" fw={500} id="pattern-choice-order-label">
+          Schichtfolge
+        </Text>
+        <SegmentedControl
+          fullWidth
           size="xs"
-          allowDeselect={false}
-          data={data}
-          value={selectionOf(choice)}
-          onChange={(v) => v && replace(choiceForSelection(v, choice))}
-          comboboxProps={{ withinPortal: true }}
-          data-testid="pattern-choice-select"
+          data={LAYER_ORDER_OPTIONS}
+          value={choice.layer_order}
+          onChange={(v) => setChoice({ layer_order: v as LayerOrderChoice })}
+          aria-labelledby="pattern-choice-order-label"
+          data-testid="pattern-choice-order"
         />
-        <Reason text={catalogError && !catalog ? 'Der Musterkatalog ist nicht erreichbar. Ohne ihn lässt sich kein Muster wählen; der Lauf schneidet dann wie bisher.' : null} testid="pattern-choice-reason" />
+        <Text size="xs" c="dimmed">
+          {none && !choice.layer_order
+            ? 'Standard: wie bisher (jede Schicht in derselben Richtung).'
+            : choice.layer_order === 'same'
+              ? 'Gleich: jede Schicht in derselben Richtung, der Schichtwechsel läuft schräg.'
+              : choice.layer_order === 'alternate'
+                ? 'Wechselnd: jede zweite Schicht läuft rückwärts, der Schichtwechsel ist ein reiner Hub nach oben.'
+                : choice.pattern_preset
+                  ? 'Standard: Schichtfolge des gespeicherten Musters.'
+                  : 'Standard: mit Muster wechselnd, der Schichtwechsel ist ein reiner Hub nach oben.'}
+        </Text>
+      </Stack>
 
-        <Stack gap={2}>
-          <Text size="xs" id="pattern-choice-order-label">
-            Schichtfolge
-          </Text>
-          <SegmentedControl
-            fullWidth
-            size="xs"
-            data={LAYER_ORDER_OPTIONS}
-            value={choice.layer_order}
-            onChange={(v) => setChoice({ layer_order: v as LayerOrderChoice })}
-            aria-labelledby="pattern-choice-order-label"
-            data-testid="pattern-choice-order"
-          />
-          <Text size="xs" c="dimmed">
-            {none && !choice.layer_order
-              ? 'Standard: wie bisher (jede Schicht in derselben Richtung).'
-              : choice.layer_order === 'same'
-                ? 'Gleich: jede Schicht in derselben Richtung, der Schichtwechsel läuft schräg.'
-                : choice.layer_order === 'alternate'
-                  ? 'Wechselnd: jede zweite Schicht läuft rückwärts, der Schichtwechsel ist ein reiner Hub nach oben.'
-                  : choice.pattern_preset
-                    ? 'Standard: Schichtfolge des gespeicherten Musters.'
-                    : 'Standard: mit Muster wechselnd, der Schichtwechsel ist ein reiner Hub nach oben.'}
-          </Text>
-        </Stack>
-
-        <Text size="xs" c="dimmed" data-testid="pattern-choice-summary">
+      <Group justify="space-between" gap="xs" wrap="nowrap" align="flex-start">
+        <Text size="xs" c="dimmed" data-testid="pattern-choice-summary" style={{ minWidth: 0 }}>
           {choiceSummary(choice, catalog)}
           {nParams ? ' (aus der Musterwerkstatt)' : ''}
         </Text>
-        <Group gap="xs">
-          <Button variant="subtle" size="compact-xs" onClick={() => setView('pattern')} data-testid="pattern-choice-open-builder">
-            In der Musterwerkstatt gestalten
-          </Button>
-        </Group>
-        {isDefaultPattern(choice) ? null : (
-          <Text size="xs" c="dimmed">
-            Strangbreite, Schichthöhe, Abtastabstand und Verbinder gelten aus den Druckeinstellungen.
-          </Text>
-        )}
-      </Stack>
-    </Paper>
+        <Anchor
+          component="button"
+          type="button"
+          size="xs"
+          fw={600}
+          onClick={openWorkshop}
+          data-testid="pattern-choice-open-builder"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, whiteSpace: 'nowrap' }}
+        >
+          In der Werkstatt anpassen
+          <ArrowRightIcon size={14} />
+        </Anchor>
+      </Group>
+      {isDefaultPattern(choice) ? null : (
+        <Text size="xs" c="dimmed">
+          Strangbreite, Schichthöhe, Abtastabstand und Verbinder gelten aus den Druckeinstellungen.
+        </Text>
+      )}
+    </Stack>
   );
 }

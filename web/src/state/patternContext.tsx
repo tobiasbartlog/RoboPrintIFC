@@ -14,6 +14,11 @@ export function usePatternStoreApi(): PatternStore {
   return store;
 }
 
+/** Wie `usePatternStoreApi`, aber ohne Provider null (Schritte, die auch einzeln im Test laufen). */
+export function usePatternStoreApiOptional(): PatternStore | null {
+  return useContext(Ctx);
+}
+
 export function usePatternStore<T>(selector: (s: PatternState) => T): T {
   const store = useContext(Ctx);
   if (!store) throw new Error('PatternStoreProvider fehlt');

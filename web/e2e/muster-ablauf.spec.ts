@@ -202,7 +202,9 @@ test('Gespeichertes Muster (Preset-id) geht als Jobparameter an die echte API', 
   jobId = ((await res.json()) as { job_id: string }).job_id;
   // Der Server hat die id in eine Datei aufgelöst; der Job läuft an und wird abgebrochen.
   await expect(page.getByTestId('job-progress')).toBeVisible();
+  // Abbrechen fragt nach
   await page.getByTestId('job-cancel').click();
+  await page.getByTestId('job-cancel-confirm').click();
   await expect.poll(async () => ((await (await request.get(`/api/jobs/${jobId}`)).json()) as { state: string }).state, { timeout: 30_000 }).toBe('cancelled');
 });
 

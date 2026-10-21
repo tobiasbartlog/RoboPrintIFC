@@ -65,8 +65,9 @@ export function ContactOverlay({ sample, color }: ContactOverlayProps) {
           <meshBasicMaterial color={color} depthTest={false} />
         </mesh>
       ))}
+      {/* Wie die Wandbeschriftung: niedriger z-Bereich, damit Karten und Übersichten der App darüber liegen. */}
       {typeof d === 'number' && (
-        <Html position={mid} center style={{ pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+        <Html position={mid} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap' }}>
           {/* Eigener Hintergrund: die Zahl bleibt auf rotem Druckstand und gelbem Tisch lesbar. */}
           <span
             style={{

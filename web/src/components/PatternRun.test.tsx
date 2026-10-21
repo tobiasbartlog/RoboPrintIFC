@@ -74,6 +74,8 @@ describe('Musterwahl im Ablauf', () => {
     await waitFor(() => expect(screen.getByTestId('part-status-P01')).toHaveTextContent('machbar'));
     expect(screen.getByTestId('step-decompose')).toHaveAttribute('data-status', 'aktuell');
 
+    // Mit Lauf zeigt der Schritt das Ergebnis; „Ändern“ klappt Muster und Einstellungen auf.
+    fireEvent.click(screen.getByTestId('run-settings-edit'));
     await choose('Sinuswelle');
     expect(store.getState().patternChoice.infill_pattern).toBe('sinus');
     expect(screen.getByTestId('pattern-choice-changed')).toHaveTextContent('1 geändert');
@@ -87,6 +89,9 @@ describe('Musterwahl im Ablauf', () => {
     expect(jobs[1]?.params).toMatchObject({ infill_pattern: 'sinus', layer_order: 'alternate' });
     expect(jobs[0]?.params).not.toHaveProperty('infill_pattern');
 
+    // Nach dem Lauf wieder das Ergebnis, mit den Einstellungen dieses Laufs in einer Zeile
+    await waitFor(() => expect(screen.getByTestId('run-settings-line')).toHaveTextContent('Sinuswelle · wechselnd'));
+    fireEvent.click(screen.getByTestId('run-settings-edit'));
     fireEvent.click(screen.getByTestId('pattern-choice-reset'));
     expect(store.getState().patternChoice.infill_pattern).toBe('none');
     expect(store.getState().patternChoice.layer_order).toBe('');

@@ -40,7 +40,10 @@ test('Glückspfad: Modell, Zerlegen & prüfen, Simulation, Export', async ({ pag
   await expect(page.getByTestId('step-decompose')).toHaveAttribute('data-status', 'aktuell');
   await page.screenshot({ path: shot('2-zerlegen') });
 
-  // Veraltet-Logik: Parameter ändern markiert Ergebnisse, Zurücksetzen stellt wieder her
+  // Veraltet-Logik: Parameter ändern markiert Ergebnisse, Zurücksetzen stellt wieder her.
+  // Mit Ergebnis sind die Einstellungen zugeklappt; „Ändern“ öffnet sie.
+  await page.getByTestId('run-settings-edit').click();
+  await page.getByTestId('param-group-speed').click();
   await page.getByTestId('param-v_print_mm_s').fill('120');
   await expect(page.getByTestId('step-export')).toHaveAttribute('data-status', 'veraltet');
   await expect(page.getByTestId('stale-banner')).toBeVisible();

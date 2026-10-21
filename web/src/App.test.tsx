@@ -38,8 +38,19 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByTestId('part-status-P01')).toHaveTextContent('machbar'), { timeout: 10_000 });
     expect(screen.getByTestId('step-decompose')).toHaveAttribute('data-status', 'aktuell');
     expect(screen.getByTestId('step-decompose-panel-status')).toHaveTextContent('1 von 1 Modul ist machbar.');
-    // Hauptaktion im Fuß: weiter zur Simulation, „Neu prüfen“ ist zweitrangig
+    // Ergebnis: eine Hauptaktion im Fuß (weiter zur Simulation); neu prüfen lohnt erst nach einer Änderung
+    expect(screen.getByTestId('result-card')).toBeInTheDocument();
+    expect(screen.getByTestId('run-settings-line')).toHaveTextContent('Kein Muster · Standard-Einstellungen');
+    expect(screen.queryByTestId('start-job')).toBeNull();
+    expect(screen.getByTestId('to-simulation')).toBeEnabled();
+    // „Ändern“ klappt die Einstellungen auf; „Neu prüfen“ steht gesperrt mit Grund da, bis sich etwas ändert
+    fireEvent.click(screen.getByTestId('run-settings-edit'));
+    expect(screen.getByTestId('params')).toBeInTheDocument();
     expect(screen.getByTestId('start-job')).toHaveTextContent('Neu prüfen');
+    expect(screen.getByTestId('start-job')).toBeDisabled();
+    expect(screen.getByTestId('start-job-reason')).toHaveTextContent('Seit dem Lauf ist nichts geändert');
+    fireEvent.click(screen.getByTestId('run-settings-close'));
+    expect(screen.getByTestId('part-list')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('to-simulation'));
     expect(screen.getByTestId('step-simulation-panel')).toBeInTheDocument();
   });

@@ -7,6 +7,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Example, JobState, PartArtifact, PartPatternLayer, PartPatternReport, ProjectInfo, Summary, TrajectorySummary } from '../contracts';
 import type { ApiPort, PointsFrame, WallFrame } from './apiPort';
 import { doneOutcome, type JobOutcome } from './jobOutcome';
+import { observe, startTimeline, type JobTimeline } from './jobTiming';
 import { createPlaybackSlice, type PlaybackSlice } from './playback';
 import { DEFAULT_PARAMS, type ParamValue, type ParamValues } from './params';
 import { DEFAULT_PATTERN, jobPatternParams, type PatternChoice } from './patternChoice';
@@ -26,6 +27,8 @@ export interface JobSlice {
   state: JobState | null;
   error: string | null;
   errorDetail: string | null;
+  /** Stufen mit Zeiten, im Browser aus den Abfragen mitgeschrieben (Laufzeit, Restzeit). */
+  timeline: JobTimeline | null;
 }
 
 /** Erreichbarkeit des Rechenkerns beim Start: noch unbekannt, erreichbar, nicht erreichbar. */
@@ -71,6 +74,12 @@ export interface AppState extends PlaybackSlice {
   replaceParams: (values: ParamValues) => void;
   /** Stellt Wand, Einstellungen und Musterwahl des letzten Laufs wieder her („Änderungen zurücknehmen“). */
   revertToRun: () => void;
+  /**
+   * Schritt 2 mit Lauf: Einstellungen aufgeklappt („Ändern“) statt Ergebnis. Ein neuer Lauf, ein anderes Projekt
+   * oder ein direkt geöffneter Lauf klappen sie wieder zu.
+   */
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
   // Musterwahl für den Lauf (Standard: kein Muster)
   patternChoice: PatternChoice;
   setPatternChoice: (patch: Partial<PatternChoice>) => void;
@@ -108,6 +117,8 @@ export interface AppState extends PlaybackSlice {
   // selection
   partId: string | null;
   selectPart: (id: string | null) => void;
+  /** „In der Simulation ansehen“: Modul wählen, pausiert zum Zeitpunkt `t` (s) springen, Simulation öffnen. */
+  inspectPart: (id: string, t?: number | null) => void;
   // Uhr: einzige Zeitquelle (s)
   t: number;
   setT: (t: number) => void;
@@ -117,9 +128,11 @@ export interface StoreOptions {
   pollMs?: number;
   /** Höchstdauer der Startprüfung (ms), danach gilt der Rechenkern als nicht erreichbar. */
   healthTimeoutMs?: number;
+  /** Uhr für die Zeitachse der Rechnung (ms); Standard `Date.now`. */
+  now?: () => number;
 }
 
-const EMPTY_JOB: JobSlice = { jobId: null, state: null, error: null, errorDetail: null };
+const EMPTY_JOB: JobSlice = { jobId: null, state: null, error: null, errorDetail: null, timeline: null };
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -145,6 +158,7 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore {
   const pollMs = opts.pollMs ?? 400;
   const healthTimeoutMs = opts.healthTimeoutMs ?? 8000;
+  const now = opts.now ?? Date.now;
   let jobToken = 0;
   const layerCache = new Map<string, Promise<PartPatternLayer>>();
 
@@ -162,6 +176,7 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
           projectBusy: false,
           projectBusyName: null,
           jobOutcome: null,
+          settingsOpen: false,
           wallId: null,
           run: null,
           partId: null,
@@ -249,6 +264,8 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
         if (!b || b.direct || !b.params || b.projectId !== project?.project_id) return;
         set({ params: { ...b.params }, patternChoice: { ...(b.pattern ?? DEFAULT_PATTERN) }, wallId: b.wallId });
       },
+      settingsOpen: false,
+      setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       patternChoice: { ...DEFAULT_PATTERN },
       setPatternChoice: (patch) => set((s) => ({ patternChoice: { ...s.patternChoice, ...patch } })),
       replacePatternChoice: (patternChoice) => set({ patternChoice: { ...patternChoice } }),
@@ -261,7 +278,11 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
         if (job.state && (job.state.state === 'queued' || job.state.state === 'running')) return;
         const token = ++jobToken;
         const basis = makeBasis(project.project_id, wallId, params, patternChoice);
-        set({ jobOutcome: null, job: { ...EMPTY_JOB, state: { state: 'queued', progress: 0, stage: null, message: null, run_id: null } } });
+        set({
+          jobOutcome: null,
+          settingsOpen: false,
+          job: { ...EMPTY_JOB, state: { state: 'queued', progress: 0, stage: null, message: null, run_id: null }, timeline: startTimeline(now()) },
+        });
         const fail = (message: string, detail: string | null): JobOutcome => ({ seq: token, kind: 'failed', message, detail });
         try {
           const jobId = await api.startJob(project.project_id, {
@@ -276,7 +297,7 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
             if (token !== jobToken) return;
             const st = await api.getJob(jobId);
             if (token !== jobToken) return;
-            set((s) => ({ job: { ...s.job, state: st } }));
+            set((s) => ({ job: { ...s.job, state: st, timeline: s.job.timeline ? observe(s.job.timeline, st, now()) : null } }));
             if (st.state === 'done' && st.run_id) {
               const run = await loadRunData(st.run_id, basis);
               if (token !== jobToken) return;
@@ -359,7 +380,7 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
           const run = await loadRunData(runId, { projectId: '', wallId: '', paramsKey: '', direct: true });
           const ids = run.summary.parts.map((p) => p.part_id);
           const chosen = partId && ids.includes(partId) ? partId : (ids[0] ?? null);
-          set({ run, partId: chosen, t: 0, playback: null, step: 'simulation', job: EMPTY_JOB, jobOutcome: null });
+          set({ run, partId: chosen, t: 0, playback: null, step: 'simulation', job: EMPTY_JOB, jobOutcome: null, settingsOpen: false });
           if (chosen) await get().loadPlayback(runId, chosen);
         } catch (e) {
           set({
@@ -376,6 +397,10 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
         set({ partId, t: 0, playing: false });
         const run = get().run;
         if (run && partId) void get().loadPlayback(run.runId, partId);
+      },
+      inspectPart: (partId, t) => {
+        get().selectPart(partId);
+        set({ step: 'simulation', playing: false, ...(typeof t === 'number' && t > 0 ? { t } : {}) });
       },
 
       t: 0,

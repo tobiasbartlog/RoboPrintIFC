@@ -34,6 +34,13 @@ export interface PatternState {
   /** Ergebnis der letzten Suche; verfällt, sobald sich Muster, Vorlage oder Maße ändern. */
   solveResult: PatternSolveResult | null;
   solveError: string | null;
+  /**
+   * Kleine Vorschau je Muster für die Musterkarten in „Zerlegen & prüfen“ (Standardregler, Standardquerschnitt,
+   * Schicht 0), vom Kern gerechnet; `error`, wenn sie nicht kam.
+   */
+  thumbs: Record<string, PatternPreview | 'error'>;
+  /** Fehlende Vorschauen für die Karten anfordern (jede höchstens einmal gleichzeitig). */
+  loadThumbs: (names: readonly string[]) => void;
   loadCatalog: () => Promise<void>;
   selectPattern: (name: string) => void;
   selectPreset: (id: string) => void;
@@ -89,6 +96,7 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
   let controller: AbortController | null = null;
   let seq = 0;
   let solveController: AbortController | null = null;
+  const thumbsInFlight = new Set<string>();
 
   const store: PatternStore = createStore<PatternState>((set, get) => {
     const run = () => {
@@ -141,6 +149,18 @@ export function createPatternStore(api: PatternApi, opts: PatternStoreOptions = 
       solving: false,
       solveResult: null,
       solveError: null,
+      thumbs: {},
+      loadThumbs: (names) => {
+        for (const name of names) {
+          if (get().thumbs[name] || thumbsInFlight.has(name)) continue;
+          thumbsInFlight.add(name);
+          api
+            .preview(buildRequest(name, {}, DEFAULT_OUTLINE, 0))
+            .then((preview) => set({ thumbs: { ...get().thumbs, [name]: preview } }))
+            .catch(() => set({ thumbs: { ...get().thumbs, [name]: 'error' } }))
+            .finally(() => thumbsInFlight.delete(name));
+        }
+      },
       refresh: run,
       loadCatalog: async () => {
         set({ catalogError: null });

@@ -143,3 +143,49 @@ export function choiceSummary(c: PatternChoice, catalog: PatternCatalog | null):
   if (n) parts.push(`${n} Regler geändert`);
   return parts.join(' · ');
 }
+
+/** Karte der Musterwahl: Auswahlwert, Muster für die Vorschau, Namen und Rolle in Kurzform. */
+export interface PatternCard {
+  selection: string;
+  /** Muster, dessen Vorschau die Karte zeigt (`schalen` für „Kein Muster“). */
+  thumb: string;
+  label: string;
+  /** Name ohne Klammerzusatz („Fugenwand“ statt „Fugenwand (Sollbruchstellen)“). */
+  short: string;
+  role: string;
+}
+
+const ROLE_SHORT: Record<string, string> = { infill: 'Infill', outfill: 'Außenhaut', full: 'ganze Wand' };
+const ROLE_RANK: Record<string, number> = { infill: 0, outfill: 1, full: 2 };
+
+export function shortLabel(label: string): string {
+  return label.replace(/\s*\([^)]*\)\s*$/, '').trim() || label;
+}
+
+/**
+ * Karten in der Reihenfolge der Auswahlliste: „Kein Muster“, dann Infill, Außenhaut, ganze Wand. Basismuster
+ * (nur Schalen) sind kein eigenes Muster; ihre Vorschau steht auf der Karte „Kein Muster“.
+ */
+export function patternCards(catalog: PatternCatalog | null): PatternCard[] {
+  const none: PatternCard = { selection: 'none', thumb: 'schalen', label: 'Kein Muster (Standard)', short: 'Kein Muster', role: 'nur Schalen' };
+  const items = (catalog?.patterns ?? [])
+    .filter((p) => !isBase(catalog, p.name))
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => (ROLE_RANK[a.p.role] ?? 3) - (ROLE_RANK[b.p.role] ?? 3) || a.i - b.i)
+    .map(({ p }) => ({
+      selection: `${p.role === 'infill' ? 'infill' : 'outfill'}:${p.name}`,
+      thumb: p.name,
+      label: p.label,
+      short: shortLabel(p.label),
+      role: ROLE_SHORT[p.role] ?? p.role,
+    }));
+  return [none, ...items];
+}
+
+/** Ohne „Alle zeigen“ sichtbar: die ersten `n` Karten; die gewählte ist immer dabei (statt der letzten). */
+export function visibleCards(cards: readonly PatternCard[], selection: string, n: number): PatternCard[] {
+  const first = cards.slice(0, n);
+  if (first.some((c) => c.selection === selection)) return first;
+  const chosen = cards.find((c) => c.selection === selection);
+  return chosen ? [...first.slice(0, n - 1), chosen] : first;
+}
