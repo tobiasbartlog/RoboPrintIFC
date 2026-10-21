@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from .contracts.api import (
     Example,
@@ -39,6 +39,7 @@ from .contracts.artifacts import WallEntry
 
 ASSET_WHITELIST = ("third_party/doosan_m1013", "tools", "workstations")
 ROBOT_URDF = "third_party/doosan_m1013/urdf/m1013.white.urdf"
+GRASSHOPPER_SCRIPT = "docs/grasshopper/roboprint_punkte.py"
 PACKAGE_PREFIX = "package://dsr_description2/"
 MESH_BASE = "/api/assets/third_party/doosan_m1013/"
 _ID = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -521,6 +522,34 @@ def create_app(
             return PartPatternLayer.model_validate(pattern_report.layer_view(toolpath, part, layer))
         except IndexError as exc:
             raise _err(404, str(exc)) from exc
+
+    @app.get("/api/export/points.csv")
+    def export_points(
+        run_id: str, frame: Literal["P", "L", "W", "B"] = "L", part_id: str | None = None
+    ) -> StreamingResponse:
+        """Bahnpunkte als CSV (Grasshopper), alle Teile oder eines (`roboprint.points_export`)."""
+        from roboprint import points_export
+
+        run_dir, _ = find_run(f"{run_id}/summary.json")
+        if part_id is not None and not _ID.match(part_id):
+            raise _err(404, "Teil nicht gefunden")
+        try:
+            exp = points_export.csv_export(run_dir, frame, None if part_id is None else [part_id])
+        except KeyError as exc:
+            raise _err(404, "Teil nicht gefunden") from exc
+        return StreamingResponse(
+            exp.lines,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{exp.filename}"'},
+        )
+
+    @app.get("/api/export/grasshopper.py")
+    def grasshopper_script() -> FileResponse:
+        """Grasshopper-Skript, das die Punkte-CSV in Datenbäume liest (docs/grasshopper/)."""
+        path = root / GRASSHOPPER_SCRIPT
+        if not path.is_file():
+            raise _err(404, "Skript nicht gefunden")
+        return FileResponse(path, media_type="text/x-python; charset=utf-8", filename=path.name)
 
     @app.get("/api/runs")
     def list_runs() -> list[str]:

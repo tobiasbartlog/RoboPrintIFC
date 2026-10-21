@@ -5,7 +5,7 @@
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Example, JobState, PartArtifact, PartPatternLayer, PartPatternReport, ProjectInfo, Summary, TrajectorySummary } from '../contracts';
-import type { ApiPort, WallFrame } from './apiPort';
+import type { ApiPort, PointsFrame, WallFrame } from './apiPort';
 import { createPlaybackSlice, type PlaybackSlice } from './playback';
 import { DEFAULT_PARAMS, type ParamValue, type ParamValues } from './params';
 import { DEFAULT_PATTERN, jobPatternParams, type PatternChoice } from './patternChoice';
@@ -69,6 +69,9 @@ export interface AppState extends PlaybackSlice {
   run: RunData | null;
   /** Lädt eine Datei des aktuellen Laufs als Text (DRL-Export). */
   loadRunFile: (path: string) => Promise<string>;
+  /** URL der Bahnpunkte des aktuellen Laufs als CSV (Grasshopper), ein Teil oder alle (`partId` null). */
+  pointsCsvUrl: (frame: PointsFrame, partId: string | null) => string;
+  grasshopperScriptUrl: () => string;
   /**
    * Direkteinstieg (`/?run=<run_id>&part=<part_id>`): vorhandenen Lauf ohne Projekt und Job öffnen
    * und in die Simulation springen. Ohne `partId` gilt das erste Teil.
@@ -289,6 +292,8 @@ export function createAppStore(api: ApiPort, opts: StoreOptions = {}): AppStore 
         if (!run) throw new Error('Kein Lauf vorhanden');
         return api.loadRun(run.runId, path);
       },
+      pointsCsvUrl: (frame, partId) => api.pointsCsvUrl(get().run?.runId ?? '', frame, partId),
+      grasshopperScriptUrl: () => api.grasshopperScriptUrl,
 
       openRun: async (runId, partId) => {
         jobToken++;

@@ -1,4 +1,8 @@
-"""Kommandozeile: `roboprint run-scenario | serve | export-contracts | pattern-preview` (SPEC §7).
+"""Kommandozeile: `roboprint run-scenario | serve | export-contracts | export-points | pattern-preview`
+(SPEC §7).
+
+`export-points` schreibt die Bahnpunkte eines Laufs als CSV, z. B. fuer Grasshopper
+(`roboprint.points_export`, docs/grasshopper/README.md).
 
 `pattern-preview` zeichnet die 2D-Vorschau eines Muster-Presets (docs/muster/AUFTRAG.md, Nachtrag
 18:20); Details in `roboprint.patterns.cli_preview`.
@@ -40,6 +44,17 @@ def build_parser() -> argparse.ArgumentParser:
     exp = sub.add_parser("export-contracts", help="JSON-Schemas der Artefakte schreiben")
     exp.add_argument("dir", type=Path, help="Zielordner")
 
+    pts = sub.add_parser("export-points", help="Bahnpunkte eines Laufs als CSV (z. B. fuer Grasshopper)")
+    pts.add_argument("run", type=Path, help="Laufordner (mit summary.json)")
+    pts.add_argument(
+        "--frame",
+        choices=["P", "L", "W", "B"],
+        default="L",
+        help="P Modul, L Wand, W Arbeitsplatz, B Roboterbasis wie im DRL (Default L)",
+    )
+    pts.add_argument("--part", action="append", default=None, help="nur dieses Teil (mehrfach moeglich)")
+    pts.add_argument("--out", type=Path, default=Path("."), help="Zieldatei oder -ordner (Default .)")
+
     # Argumente wie `patterns.cli_preview.add_arguments`, hier ohne den schweren Import des Pakets
     pp = sub.add_parser(
         "pattern-preview",
@@ -73,6 +88,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         from roboprint.contracts import export_schemas
 
         export_schemas(args.dir)
+        return 0
+    if args.command == "export-points":
+        from roboprint.points_export import write_csv
+
+        print(write_csv(args.run, args.out, args.frame, args.part))
         return 0
     if args.command == "pattern-preview":
         from roboprint.patterns.cli_preview import run

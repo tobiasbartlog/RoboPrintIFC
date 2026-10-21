@@ -137,6 +137,10 @@ export function createFakeApi(opts: FakeOptions = {}): ApiPort {
       await wait();
       return fakePartPatternLayer(partId, layer);
     },
+    // Das Fixture hat keine CSV; die URL hat die Form der echten API (Download nur mit Server).
+    pointsCsvUrl: (runId: string, frame: string, partId: string | null) =>
+      `/api/export/points.csv?run_id=${encodeURIComponent(runId)}&frame=${frame}${partId ? `&part_id=${encodeURIComponent(partId)}` : ''}`,
+    grasshopperScriptUrl: '/api/export/grasshopper.py',
     assetBase: '/dev-assets',
   };
 }

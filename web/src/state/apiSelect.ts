@@ -32,6 +32,9 @@ function unavailable(): ApiPort {
     contextMeshUrl: (projectId) => `/api/projects/${projectId}/context.stl`,
     patternReport: fail,
     patternLayer: fail,
+    pointsCsvUrl: (runId, frame, partId) =>
+      `/api/export/points.csv?run_id=${encodeURIComponent(runId)}&frame=${frame}${partId ? `&part_id=${encodeURIComponent(partId)}` : ''}`,
+    grasshopperScriptUrl: '/api/export/grasshopper.py',
     assetBase: '/api/assets',
   };
 }

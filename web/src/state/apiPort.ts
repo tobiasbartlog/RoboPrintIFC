@@ -6,6 +6,8 @@ import type { Example, JobCreate, JobState, PartPatternLayer, PartPatternReport,
 
 export type ProjectSource = { examplePath: string } | { file: File };
 export type WallFrame = 'L' | 'building';
+/** Koordinaten der Punkte-CSV: P Modul, L Wand, W Arbeitsplatz, B Roboterbasis (wie im DRL). */
+export type PointsFrame = 'P' | 'L' | 'W' | 'B';
 
 export interface ApiPort {
   listExamples(): Promise<Example[]>;
@@ -30,6 +32,10 @@ export interface ApiPort {
   patternReport(runId: string, partId: string): Promise<PartPatternReport>;
   /** Eine Schicht des Teils im Frame P samt Nachbarschicht (2D-Vorschau). */
   patternLayer(runId: string, partId: string, layer: number): Promise<PartPatternLayer>;
+  /** URL der Bahnpunkte als CSV (Grasshopper): ein Teil oder alle (`partId` null). */
+  pointsCsvUrl(runId: string, frame: PointsFrame, partId: string | null): string;
+  /** URL des Grasshopper-Skripts, das die Punkte-CSV in Datenbäume liest. */
+  readonly grasshopperScriptUrl: string;
   /** Basis-URL der Assets (URDF, Tisch- und Werkzeug-STL), z. B. `/api/assets`. */
   readonly assetBase: string;
 }

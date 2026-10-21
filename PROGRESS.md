@@ -910,3 +910,31 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
 - Befund nebenbei, nicht behoben: `/api/pattern-report/layer` liefert 500 für alte Läufe unter `runs/local/`, weil
   deren `toolpath.json` noch kein `link_next` hat (`pattern_report._layer_path`, KeyError). Neue Läufe betrifft das
   nicht.
+
+### 2026-10-21 11:40 Export: Bahnpunkte als CSV für Grasshopper
+- Wunsch Tobias: neben dem DRL die Punkte der Bahnen so exportieren, dass er sie in Grasshopper weiterverwenden kann.
+- Neu: `core/src/roboprint/points_export.py` (`csv_export`, `write_csv`, `ring_strands`). Eine Zeile je
+  Toolpath-Wegpunkt: `x,y,z,part,strand,layer,ring,shell,kind`, Kopfzeilen mit `#` (Frame, Lauf, nicht machbare
+  Teile). Frames P, L (Standard), W, B; B ist das `posx` des DRL (`ref = DR_BASE`).
+- Strang je Ring aus der Trajektorie nach der Regel von `drl_steps`, nicht aus `link_next` (der Planer kann
+  Verbinder verwerfen). Aus trajectory.json (> 20 MB je Teil) werden nur `kind` und `ring` geschnitten, ganz
+  geparst nur als Rückfall. Kopien (`same_as`) lesen Toolpath und Stränge des Repräsentanten einmal.
+  Lauf `jobs/fa944a7370f6` (100 Module): 1 000 860 Zeilen, 59 MB, 0,9 s.
+- Keine Orientierung in der CSV: Toolpath-Quaternionen sind nominal (ψ = 0), die geplante Gierdrehung steht nur in
+  Trajektorie und DRL.
+- API `GET /api/export/points.csv?run_id=&frame=&part_id=` (Streaming, Dateiname im Content-Disposition) und
+  `GET /api/export/grasshopper.py`; CLI `roboprint export-points <lauf> --frame --part --out`.
+- Viewer: Export-Schritt, Abschnitt „Punkte für Grasshopper“ (`components/PointsExport.tsx`) mit Koordinaten
+  (Wand/Modul/Arbeitsplatz/Roboter), Modulwahl (Standard alle) und Hinweis, wenn Module übereinanderliegen.
+  Knöpfe sekundär, die Hauptaktion bleibt der DRL-Download. ApiPort um `pointsCsvUrl`, `grasshopperScriptUrl`.
+- Grasshopper-Skript `docs/grasshopper/roboprint_punkte.py` (Rhino 8 Python 3 und Rhino 7 IronPython):
+  Bäume `points` {Modul; Schicht; Ring}, `rings`/`kinds`/`shells` {Modul; Schicht}, `strands` {Modul}. Anleitung
+  `docs/grasshopper/README.md`. In Rhino selbst nicht getestet, nur mit Attrappen für RhinoCommon/Grasshopper
+  (100 Module → 70 990 Ringe, 100 Stränge).
+- Tests `core/tests/test_points_export.py` (14): Frame B ⊂ movel-Ziele des DRL (< 2 µm), W = Toolpath, L setzt zwei
+  Module in ihren Wandabschnitt, Strangzahl = Pumpe-an im Programm (mit Verbindern 1, mit link_max_mm 0 je Ring
+  einer), API, CLI. Web `PointsExport.test.tsx` (4).
+- Prüfung lokal: ruff core verify, pytest test_points_export, web lint, typecheck, vitest 25 Dateien/177 Tests grün;
+  Sichtprüfung im Browser (1280 × 800, kein Überlauf), Download von CSV und Skript über den Vite-Proxy.
+  `scripts/verify.py` nicht gelaufen (keine Gate-relevante Änderung an Planung, DRL oder Viewer-Ablauf).
+- Offen: Gebäudelage (globale IFC-Koordinaten) als Frame; dafür fehlt `T_GL` im Laufordner.

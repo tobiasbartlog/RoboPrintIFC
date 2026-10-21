@@ -28,5 +28,7 @@ export const realApi: ApiPort = {
   contextMeshUrl: (projectId) => `${client.API_BASE}/projects/${encodeURIComponent(projectId)}/context.stl`,
   patternReport: (runId, partId) => client.loadPatternReport(runId, partId),
   patternLayer: (runId, partId, layer) => client.loadPatternLayer(runId, partId, layer),
+  pointsCsvUrl: (runId, frame, partId) => client.pointsCsvUrl(runId, frame, partId),
+  grasshopperScriptUrl: client.grasshopperScriptUrl,
   assetBase: `${client.API_BASE}/assets`,
 };

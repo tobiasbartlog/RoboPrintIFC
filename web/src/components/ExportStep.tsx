@@ -2,6 +2,7 @@ import { Alert, Badge, Box, Button, Code, Group, List, Paper, Stack, Text, Title
 import { useState } from 'react';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { ErrorNote, StaleBanner } from './common';
+import { PointsExport } from './PointsExport';
 
 type Dialect = 'v2' | 'v3';
 
@@ -120,6 +121,8 @@ export function ExportStep() {
           </Text>
         </Stack>
       ) : null}
+
+      <PointsExport />
 
       <Stack gap={4} data-testid="export-assumptions">
         <Text size="sm" fw={600}>

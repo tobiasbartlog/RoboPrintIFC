@@ -135,6 +135,11 @@ export const robotUrdfUrl = (): string => `${API_BASE}/assets/robot.urdf`;
 export const partStlUrl = (runId: string, partId: string): string =>
   runUrl(runId, `parts/${partId}/part.stl`);
 
+/** Bahnpunkte als CSV (Grasshopper), Frame P/L/W/B, ein Teil oder alle (`partId` null). */
+export const pointsCsvUrl = (runId: string, frame: string, partId: string | null): string =>
+  `${API_BASE}/export/points.csv?run_id=${encodeURIComponent(runId)}&frame=${frame}${partId ? `&part_id=${encodeURIComponent(partId)}` : ''}`;
+export const grasshopperScriptUrl = `${API_BASE}/export/grasshopper.py`;
+
 const partPath = (partId: string, file: string): string => `parts/${partId}/${file}`;
 
 export const loadSummary = (runId: string): Promise<Summary> =>
