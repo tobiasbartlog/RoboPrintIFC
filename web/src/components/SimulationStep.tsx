@@ -1,15 +1,38 @@
-import { Badge, Button, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Button, Text } from '@mantine/core';
 import { useMemo } from 'react';
-import { PlayerPanel } from '../player/PlayerPanel';
+import { CollisionList, UnreachableList, WarnList } from '../player/CollisionList';
+import { PlayerReadout } from '../player/PlayerReadout';
+import { useLayerCount, useShownTrajectory } from '../player/usePlayer';
 import { groupOf, groupParts } from '../state/partGroups';
+import { simulationSummary } from '../state/stepSummary';
 import { useAppStore, useSteps } from '../state/storeContext';
 import { EmptyState, ErrorNote, GotoStep } from './common';
-import { StaleBanner } from './StaleBanner';
-import { simulationSummary } from '../state/stepSummary';
-import { GroupMembers } from './GroupMembers';
 import { ArrowRightIcon, CubeIcon } from './icons';
+import { ModuleChips } from './ModuleChips';
+import { StaleBanner } from './StaleBanner';
 import { StepLayout } from './StepLayout';
 
+/** Befunde des gezeigten Moduls: „Bei t“, Kollisionen, unter dem Sollabstand, unerreichbar. */
+function Findings() {
+  const tr = useShownTrajectory();
+  const layers = useLayerCount(tr);
+  const selectCollision = useAppStore((s) => s.selectCollision);
+  const inspectAt = useAppStore((s) => s.inspectAt);
+  if (!tr) return null;
+  return (
+    <>
+      <PlayerReadout trajectory={tr} layers={layers} />
+      <CollisionList trajectory={tr} layers={layers} onSelect={selectCollision} />
+      <WarnList trajectory={tr} layers={layers} onSelect={inspectAt} />
+      <UnreachableList trajectory={tr} layers={layers} onSelect={inspectAt} />
+    </>
+  );
+}
+
+/**
+ * Schritt 3, Seitenleiste: Modulwahl, Befund zum Zeitpunkt und die Listen der Befunde. Abspielen, Zeit und Spuren
+ * stehen im Dock unter der 3D-Ansicht (`PlayerPanel`).
+ */
 export function SimulationStep() {
   const run = useAppStore((s) => s.run);
   const partId = useAppStore((s) => s.partId);
@@ -52,45 +75,12 @@ export function SimulationStep() {
       <StaleBanner />
       {runError ? <ErrorNote message={runError} detail={runErrorDetail} testid="run-error" /> : null}
       {direct ? (
-        <Text size="sm" data-testid="direct-run">
-          Gespeicherter Lauf {run?.runId} ({run?.summary.scenario_id}), direkt geöffnet.
+        <Text size="sm" c="dimmed" data-testid="direct-run">
+          Gespeicherter Lauf {run.runId} ({run.summary.scenario_id}), direkt geöffnet.
         </Text>
       ) : null}
-      <Text size="sm" c="dimmed">
-        Modul wählen und abspielen. Der Arm steht am Doosantisch, das Modul wächst Schicht für Schicht. Rot heißt
-        Kollision, Gelb Abstand unter dem Sollwert.
-      </Text>
-      {parts && groups.length < parts.length ? (
-        <Text size="sm" c="dimmed" data-testid="sim-group-note">
-          {parts.length} Module, {groups.length} verschiedene Geometrien. Module gleicher Geometrie haben dieselbe Bahn
-          und dasselbe Prüfergebnis und sind hier zusammengefasst.
-        </Text>
-      ) : null}
-      <Stack gap="xs" data-testid="sim-part-select">
-        {groups.map((g) => {
-          const id = g.rep.part_id;
-          const selected = rep === id;
-          return (
-            <GroupMembers key={id} group={g} partId={partId} onSelect={selectPart} testid={`sim-group-${id}`}>
-              <UnstyledButton onClick={() => selectPart(id)} data-testid={`sim-part-${id}`} data-selected={selected}>
-                <Badge
-                  size="lg"
-                  tt="none"
-                  variant={selected ? 'filled' : 'outline'}
-                  color={stale ? 'gray' : g.rep.status === 'machbar' ? 'green' : 'red'}
-                >
-                  {id}
-                </Badge>
-              </UnstyledButton>
-            </GroupMembers>
-          );
-        })}
-      </Stack>
-      <Text size="sm" data-testid="sim-selected">
-        Ausgewähltes Teil: {partId ?? 'keines'}
-        {partId !== null && rep !== null && rep !== partId ? ` (gleiche Geometrie wie ${rep})` : ''}
-      </Text>
-      <PlayerPanel />
+      <ModuleChips run={run} groups={groups} partId={partId} rep={rep} stale={stale} onSelect={selectPart} />
+      <Findings />
     </StepLayout>
   );
 }

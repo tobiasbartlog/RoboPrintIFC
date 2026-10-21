@@ -17,6 +17,7 @@ import { StepLayout } from './components/StepLayout';
 import { realPatternApi } from './api/patternClient';
 import { PatternPanel } from './pattern/PatternPanel';
 import { PatternWorkspace } from './pattern/PatternWorkspace';
+import { PlayerPanel } from './player/PlayerPanel';
 import { PlayerScene } from './player/PlayerScene';
 import { WallPreview } from './scene/WallPreview';
 import type { ApiPort } from './state/apiPort';
@@ -99,6 +100,20 @@ function useDirectEntry() {
   }, [store]);
 }
 
+/**
+ * Wiedergabe-Dock in Schritt 3: unter der 3D-Ansicht über die volle Breite der Hauptfläche, bis an deren Ränder
+ * (der Innenabstand der Hauptfläche wird links, rechts und unten aufgehoben).
+ */
+function PlaybackDock() {
+  const show = useAppStore((s) => s.step === 'simulation' && s.run !== null);
+  if (!show) return null;
+  return (
+    <Box style={{ flexShrink: 0, margin: '0 calc(-1 * var(--mantine-spacing-md)) calc(-1 * var(--mantine-spacing-md))' }}>
+      <PlayerPanel />
+    </Box>
+  );
+}
+
 export type { View } from './state/viewContext';
 
 /** Ansicht aus der URL (`?view=muster`), sonst der Ablauf. */
@@ -159,20 +174,24 @@ function Shell({ initialView }: { initialView: View }) {
         </AppShell.Header>
         <JobNotifier view={view} onOpenStep={openStep} />
         <AppShell.Main>
-          <Box h={`calc(100vh - ${HEADER_HEIGHT}px - 2 * var(--mantine-spacing-md))`} style={{ minWidth: 0, position: 'relative' }}>
-            {view === 'pattern' ? (
-              <PatternWorkspace />
-            ) : (
-              <>
-                <PlayerScene />
-                <WallPreviewLayer />
-                <SceneEmptyHint />
-                <SceneLegend />
-                <ModuleMinimap />
-                <SceneLoading />
-                <JobProgressCard />
-              </>
-            )}
+          <Box h={`calc(100vh - ${HEADER_HEIGHT}px - 2 * var(--mantine-spacing-md))`} style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            {/* Die Szene bleibt an derselben Stelle im Baum, ob mit oder ohne Dock: kein Neuaufbau beim Schrittwechsel. */}
+            <Box style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+              {view === 'pattern' ? (
+                <PatternWorkspace />
+              ) : (
+                <>
+                  <PlayerScene />
+                  <WallPreviewLayer />
+                  <SceneEmptyHint />
+                  <SceneLegend />
+                  <ModuleMinimap />
+                  <SceneLoading />
+                  <JobProgressCard />
+                </>
+              )}
+            </Box>
+            {view === 'flow' ? <PlaybackDock /> : null}
           </Box>
         </AppShell.Main>
         <AppShell.Aside>
@@ -196,7 +215,13 @@ export function App({ api, store, patternApi, patternStore, initialView }: { api
   return (
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="light">
       {/* Unten rechts, aber links neben der Seitenleiste: Meldungen verdecken nie deren Fuß mit der Hauptaktion. */}
-      <Notifications position="bottom-right" containerWidth={400} style={{ right: 'calc(var(--app-shell-aside-offset, 0px) + var(--mantine-spacing-md))' }} />
+      <Notifications
+        position="bottom-right"
+        containerWidth={400}
+        // Über dem Wiedergabe-Dock (`--app-dock-height`, nur in Schritt 3 gesetzt). `top: auto` gilt für alle
+        // Positionen; genutzt wird nur unten rechts, die übrigen Behälter bleiben leer und ohne Höhe.
+        style={{ right: 'calc(var(--app-shell-aside-offset, 0px) + var(--mantine-spacing-md))', bottom: 'calc(var(--app-dock-height, 0px) + var(--mantine-spacing-md))', top: 'auto' }}
+      />
       <StoreProvider store={s}>
         <PatternStoreProvider store={ps}>
           <ConnectionGate>

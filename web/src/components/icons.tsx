@@ -279,3 +279,12 @@ export function LockIcon({ size = 16 }: IconProps) {
     </Svg>
   );
 }
+
+export function KeyboardIcon({ size = 16 }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2z" />
+      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M10 14h4" />
+    </Svg>
+  );
+}

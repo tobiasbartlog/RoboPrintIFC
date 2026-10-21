@@ -46,6 +46,8 @@ export const cssVariablesResolver: CSSVariablesResolver = () => {
   const light: Record<string, string> = {
     '--mantine-color-dimmed': 'var(--mantine-color-gray-7)',
     '--mantine-color-error': inkValue('red', LIGHT_INK.red!),
+    // Grund des Wiedergabe-Docks: leicht abgesetzt von der 3D-Ansicht (Körperfarbe).
+    '--app-dock-bg': 'var(--mantine-color-gray-0)',
   };
   for (const [color, ink] of Object.entries(LIGHT_INK)) {
     const value = inkValue(color, ink);
@@ -59,6 +61,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => {
     dark: {
       '--mantine-color-dimmed': 'color-mix(in srgb, var(--mantine-color-dark-1), var(--mantine-color-dark-2))',
       '--mantine-color-error': 'var(--mantine-color-red-4)',
+      '--app-dock-bg': 'var(--mantine-color-dark-8)',
     },
   };
 };

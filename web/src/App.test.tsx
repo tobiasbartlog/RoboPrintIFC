@@ -53,6 +53,12 @@ describe('App', () => {
     expect(screen.getByTestId('part-list')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('to-simulation'));
     expect(screen.getByTestId('step-simulation-panel')).toBeInTheDocument();
+    // Wiedergabe-Dock unter der 3D-Ansicht (Hauptfläche), nicht in der Seitenleiste; nur in Schritt 3.
+    const dock = await screen.findByTestId('player-panel');
+    expect(screen.getByTestId('side-panel')).not.toContainElement(dock);
+    expect(screen.getByTestId('side-panel')).toContainElement(screen.getByTestId('collision-title'));
+    fireEvent.click(screen.getByTestId('to-export'));
+    expect(screen.queryByTestId('player-panel')).toBeNull();
   });
 
   it('Musterwerkstatt ist ein Werkzeug: Knopf öffnet sie, Schritt oder Rückweg führt in den Ablauf', async () => {

@@ -80,7 +80,8 @@ export function ContactOverlay({ sample, color }: ContactOverlayProps) {
               fontSize: 13,
             }}
           >
-            {`${d.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mm`}
+            {/* Echtes Minuszeichen wie in Dock und Seitenleiste. */}
+            {`${d.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace('-', '−')} mm`}
           </span>
         </Html>
       )}

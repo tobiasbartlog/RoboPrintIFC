@@ -118,36 +118,41 @@ export interface CollisionRange {
   focus: [number, number, number] | null;
 }
 
-/** Zusammenhängende Bereiche mit Status `collision`, je Bereich das kritischste Sample. */
-export function collisionRanges(
-  tr: Pick<Trajectory, 't_s' | 'status' | 'd_mm' | 'pair' | 'witness' | 'layer'>,
-): CollisionRange[] {
-  return segments(tr.t_s, tr.status, (s) => s === 'collision').map((seg) => {
-    let iMin = seg.i0;
-    let dMin = Infinity;
-    for (let i = seg.i0; i <= seg.i1; i++) {
-      const d = tr.d_mm[i];
-      if (typeof d === 'number' && d < dMin) {
-        dMin = d;
-        iMin = i;
-      }
+type RangeInput = Pick<Trajectory, 't_s' | 'status' | 'd_mm' | 'pair' | 'witness' | 'layer'>;
+
+/** Kritischstes Sample (kleinstes d) in [i0, i1] mit Paar, Schicht und Kameraziel. */
+export function criticalSample(tr: RangeInput, seg: Pick<Segment<unknown>, 'i0' | 'i1' | 't0'>): Omit<CollisionRange, 'i0' | 'i1' | 't0' | 't1'> {
+  let iMin = seg.i0;
+  let dMin = Infinity;
+  for (let i = seg.i0; i <= seg.i1; i++) {
+    const d = tr.d_mm[i];
+    if (typeof d === 'number' && d < dMin) {
+      dMin = d;
+      iMin = i;
     }
-    const pair = tr.pair[iMin] ?? null;
-    const w = tr.witness[iMin] ?? null;
-    return {
-      i0: seg.i0,
-      i1: seg.i1,
-      t0: seg.t0,
-      t1: seg.t1,
-      iMin,
-      tMin: tr.t_s[iMin] ?? seg.t0,
-      dMin: Number.isFinite(dMin) ? dMin : NaN,
-      link: pair?.[0] ?? 'unbekannt',
-      obstacle: pair?.[1] ?? 'unbekannt',
-      layer: tr.layer[iMin] ?? 0,
-      focus: w ? [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2, (w[0][2] + w[1][2]) / 2] : null,
-    };
-  });
+  }
+  const pair = tr.pair[iMin] ?? null;
+  const w = tr.witness[iMin] ?? null;
+  return {
+    iMin,
+    tMin: tr.t_s[iMin] ?? seg.t0,
+    dMin: Number.isFinite(dMin) ? dMin : NaN,
+    link: pair?.[0] ?? 'unbekannt',
+    obstacle: pair?.[1] ?? 'unbekannt',
+    layer: tr.layer[iMin] ?? 0,
+    focus: w ? [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2, (w[0][2] + w[1][2]) / 2] : null,
+  };
+}
+
+/** Zusammenhängende Bereiche mit Status `collision`, je Bereich das kritischste Sample. */
+export function collisionRanges(tr: RangeInput): CollisionRange[] {
+  return segments(tr.t_s, tr.status, (s) => s === 'collision').map((seg) => ({
+    i0: seg.i0,
+    i1: seg.i1,
+    t0: seg.t0,
+    t1: seg.t1,
+    ...criticalSample(tr, seg),
+  }));
 }
 
 /** Rückgabe von `window.__roboprint.debug()` (SPEC §9), genau diese Felder. */

@@ -1216,3 +1216,89 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
   Endzeit trägt. Die Szenenlegende steht weiter oben links; das Simulationspaket kann sie ins Dock ziehen. Lokal
   laufen API (127.0.0.1:8765) und Vite ([::1]:5173) aus `scripts/dev.ps1` von 14:26 weiter (nicht angefasst).
   Mein Vite auf 127.0.0.1:5173 ist beendet, die vier echten Jobs der Sichtprüfung sind abgebrochen.
+
+### 2026-10-21 18:00 Viewer-UX: Simulation mit Wiedergabe-Dock (Paket 3)
+- Auftrag: Paket 3 des freigegebenen UX-Redesigns, Vorlage das Artboard „Simulation“. Baut auf 1a/1b/2 auf. Keine
+  neue Abhängigkeit, kein Eingriff in `core/`, `spec/`, `verify/`.
+- **Wiedergabe-Dock** (`player/PlayerPanel.tsx`, in `App.tsx` als `PlaybackDock`): nur in Schritt 3 mit Lauf, unter
+  der 3D-Ansicht über die volle Breite der Hauptfläche (Innenabstand links, rechts und unten aufgehoben, eigener leicht
+  getönter Grund `--app-dock-bg`: hell Grau 0, dunkel Dunkel 8). Die Szene behält `flex: 1` und bleibt an derselben
+  Stelle im Baum, wird beim Schrittwechsel also nicht neu aufgebaut; die Überlagerungen (Legende, Wandansicht,
+  „Rechnet“, „Bahn lädt“) sitzen jetzt im Szenenkasten und nie über dem Dock. Zeile 1: Zum Anfang, ein runder
+  Abspielknopf für beide Zustände (`player-play`/`player-pause` wechseln am selben Element, der Fokus bleibt), Zum
+  Ende, Zeit „1:16,5 / 1:57,9 min“, Tempo, rechts der Befund zum Zeitpunkt (`dock-status`, „Kollision · −3,5 mm“)
+  und „Schicht 4 von 4“ (`dock-layer`, Schichtzahl aus `part.json`). Darunter die Zeitleiste
+  (`player/Timeline.tsx`) als Gitter: Spalte 1 die Spurnamen, Spalte 2 Regler „Zeit“, Kollisionsmarken, Bewegung,
+  Status, Schicht; der Cursor ist ein eigenes Gitterfeld über den drei Spuren, ein Klick in eine Spur setzt die Uhr.
+  Die Marken (`timeline-collision-<k>`) stehen am kritischsten Sample je Kollisionsbereich; ein Klick pausiert dort
+  wie ein Listeneintrag (`selectCollision`: Glied hervorgehoben, Hindernis sichtbar, Kamera). Die Markenzeile steht
+  immer („keine“), damit das Dock beim Modulwechsel nicht springt. Legende (`player/DockLegend.tsx`): Bewegungsarten
+  und Status frei/Warnung/Kollision/unerreichbar aus dem Theme („frei“ ist die leere Spur); in der Spalte der
+  Spurnamen der Knopf „Tasten“ mit der Tastenhilfe, so passt die Legende bei 1280 px in eine Zeile.
+- **Tastatur** (`player/keys.ts` rein, `usePlayerKeys` in `player/usePlayer.ts`): Leertaste spielt/pausiert, ← →
+  ein Bahnpunkt, Umschalt + ← → eine Schicht (vor: Beginn des nächsten Schichtstands; zurück: Beginn des laufenden,
+  steht `t` schon dort, des vorigen), Pos1/Ende. Schritte pausieren. Eingabefelder, Auswahllisten und Regler
+  behalten alle Tasten; ein Knopf nur Leertaste und Eingabe, die Pfeile gehen an die Wiedergabe (sonst wirkten sie
+  nach einem Klick auf „Abspielen“ nicht, weil der Knopf den Fokus hält). Nur aktiv, solange das Dock steht.
+- **Ohne Bahn** zeigt das Dock Platzhalter in voller Höhe (gesperrter Transport, Skelett-Spuren, Hinweis „Bahn …
+  wird geladen …“ erst nach 0,3 s bzw. „Erst rechts ein Modul wählen …“); groß meldet weiter die Szene. Vorher
+  schrumpfte die Leiste beim Modulwechsel und die 3D-Ansicht sprang. Ein Ladefehler zeigt `player-error` mit
+  „Erneut versuchen“.
+- **Meldungen über dem Dock:** Das Dock schreibt seine Höhe nach `--app-dock-height` (ResizeObserver, beim Verlassen
+  entfernt); die Meldungen unten rechts stehen um diese Höhe höher (offener Punkt aus 1b). `top: auto` gilt für alle
+  Positionen; genutzt wird nur unten rechts, die übrigen Behälter bleiben leer und ohne Höhe.
+- **Seitenleiste** (`components/SimulationStep.tsx` über `StepLayout`, Fuß „Weiter zum Export“): Modul-Chips
+  (`components/ModuleChips.tsx`) je Geometrie mit Statusmarke (`CategoryMark` aus `ModuleGroups.tsx`, jetzt mit
+  Größe) und „×n“, `aria-pressed`; die Kopien nur der gewählten Gruppe unter „Details anzeigen“ (`GroupMembers`
+  unverändert), darunter „Gezeigt: …“. Dann „Bei 1:16,5 min“ (`player/PlayerReadout.tsx`: Status, Abstand mit
+  echtem Minus und Paar, „3 fertig, 4 läuft“ bzw. „alle 40 fertig“, Ring, Armstellung, Bahnpunkt) und die Befunde
+  (`player/CollisionList.tsx`): „Kollisionen (n)“ wie bisher je Bereich, neu „Unter dem Sollabstand (n)“ je
+  Ursache (Glied ↔ Hindernis) zusammengefasst, die häufigste zuerst („Düse ↔ Tisch · Schicht 1–4 · min. 10,8 mm ·
+  0:03,5–2:28,4 min · 6 Bereiche“), und „Unerreichbar (n)“ mit Anteil der Bahn („0,5 % der Bahn hat keine gültige
+  Armstellung. Unerreichbar zählt weder als Kollision noch als frei.“). Beide nur, wenn es welche gibt. Ein Klick
+  springt hin und pausiert; bei Warnung und unerreichbar ohne rote Hervorhebung (neue Store-Aktion
+  `inspectAt(t, focus)`; es gilt die Abstandsfarbe des Samples), mit Kamera auf Zeugenpunkte bzw. Soll-TCP. Je Liste
+  fünf Einträge, der Rest hinter „Alle n zeigen“; der Eintrag zur aktuellen Zeit ist hervorgehoben. Die alte Zeile
+  `status-digest` und der lange Einleitungssatz entfallen (Statuszeile und Legende sagen dasselbe).
+- Rein und getestet: `player/findings.ts` (`warnGroups`, `unreachableRanges`, `layerSpan`, `layerReadout`,
+  `layerOf`, `statusText`, `percent`) und `player/keys.ts`; `clock.ts` teilt die Suche nach dem kritischsten Sample
+  (`criticalSample`) zwischen Kollisionen und Warnungen. `labels.mm` (echtes Minus) ersetzt die Formatierung in
+  `runResult.distanceText`; die 3D-Beschriftung des Abstands zeigt jetzt auch „−3,5 mm“ statt „-3,5 mm“.
+- Testids: unverändert an ihren Elementen `player-play`/`player-pause`/`player-speed`/`player-start`/`player-end`/
+  `player-time`/`player-scrubber`, `player-panel` (jetzt das Dock, `data-ready`), `timeline*`, `player-readout`
+  (`data-status`, `data-index`), `player-status`, `player-distance`, `player-layer`, `collision-title`,
+  `collision-item-<k>` (`data-link`, `data-t`), `sim-part-<id>` (`data-selected`), `sim-group-*`, `sim-selected`,
+  `sim-group-note`, `direct-run`, `to-export`; `sim-part-select` ist jetzt die Chip-Gruppe. Neu: `dock-status`,
+  `dock-layer`, `timeline-markers`, `timeline-collision-<k>`, `timeline-skeleton`, `timeline-legend-status-<s>`,
+  `player-keys`, `player-waiting`, `sim-now`, `warn-list`/`warn-title`/`warn-item-<k>`,
+  `unreachable-list`/`unreachable-title`/`unreachable-item-<k>`/`unreachable-share`. Entfallen: `status-digest`.
+- Entscheidungen: Die Zeit bleibt „m:ss,s min“ wie in Ergebnis, Kollisionsliste und Artboard, nicht „t = 182,4 s“
+  (24 min Druckzeit lesen sich in Minuten besser, und alle Stellen der App nennen dieselbe Form). Die
+  Musterlegende (`SceneLegend`) bleibt oben links in der 3D-Ansicht: Sie erklärt Farben der Szene, nicht der Spuren,
+  und gilt auch in Schritt 2. Kollisionsmarken nur für Kollisionen, nicht für Warnungen (bei großen Läufen wären es
+  Dutzende; die Statusspur zeigt sie als Bereiche, die Liste springt hin). „Düse folgen“ und „Kamera
+  zurücksetzen“ aus dem Artboard gehören nicht zu diesem Paket (siehe Offen).
+- Tests: neu `player/findings.test.ts`, `player/keys.test.ts`, `player/PlayerPanel.test.tsx` (Anzeige, Marke
+  pausiert, Tastatur samt Fokus auf Knopf und Eingabefeld, Höhenvariable, Platzhalter und Fehler); umgebaut
+  `components/SimulationStep.test.tsx` (Chips, Kopien nur der gewählten Gruppe, „Gezeigt:“, neue Befundlisten mit
+  Sprung und Pause); erweitert `state/playback.test.ts` (`inspectAt`), `App.test.tsx` (Dock in der Hauptfläche,
+  nur in Schritt 3), `theme.test.ts` (Dock-Grund: Text und „dimmed“ ≥ 4,5 : 1). Keine e2e-Spec geändert.
+- Prüfung lokal: web lint und typecheck grün; vitest 41 Dateien/294 Tests grün (die neuen Testdateien ohne
+  act-Warnung). e2e shell, params, player, scene, start, muster, muster-ablauf, muster-fuellung (13) grün gegen
+  Fake bzw. die echte API (dev.ps1, 8765). G6 (`g6.spec.ts` unverändert) lokal 3/3 grün mit
+  `G6_RUN_S1=local/S1 G6_RUN_S3=local/S3`; die g6-Screenshots habe ich danach auf den Stand vor dem Lauf
+  zurückgesetzt. Sichtprüfung 1440 × 900 hell und dunkel, dazu 1280 × 800: Direkteinstieg run_demo, Kollision,
+  Warnung und unerreichbar angeklickt, Tastatur, Abspielen über den Ablauf (?fake=ok), veraltet, echte Läufe
+  local/S3 (61.350 Bahnpunkte, Kollision über die ganze Bahn) und local/S1 (Warnung Düse ↔ Tisch), zwölf Module in
+  zwei Geometrien (local/giebel_spot_h1000) samt Kopien, Bahn lädt, Tastenhilfe, Meldung über dem Dock, dazu Modell
+  und Ergebnis in Schritt 2 (unverändert). Kein horizontaler Überlauf; gemessene Kontraste im Dock ≥ 5,3 : 1 (hell)
+  bzw. ≥ 6,0 : 1 (dunkel). Behoben beim Sichten: Dock schrumpfte beim Laden (jetzt Platzhalter), die Markenzeile
+  ließ das Dock springen, „Tasten“ brach bei 1280 px in eine zweite Zeile, Tastenhilfe stand rechtsbündig.
+- Offen: G6 im nächsten Cloud-verify mit `verify/S1` und `verify/S3` bestätigen (lokal grün mit `local/*`).
+  „Düse folgen“ und „Kamera zurücksetzen“ aus dem Artboard fehlen (nach einem Sprung bleibt die Kamera nah an der
+  Stelle; zurück nur per Maus). Nach einem neuen Lauf baut die Szene den Roboter neu auf; mit Software-WebGL
+  erscheint er dabei einige Sekunden stückweise (schon vorher so, nicht Teil dieses Pakets). Noch offen aus
+  früheren Paketen: Export (Dialekt im Schritt, Modultabelle, Checkliste), Werkstatt-Vorgabe „aus Wand
+  übernehmen“, „Für Lauf übernehmen“ im festen Fuß, Kern-Rennen beim Abbrechen in `api_jobs.py`. Lokal laufen API
+  (127.0.0.1:8765) und Vite ([::1]:5173) aus `scripts/dev.ps1` weiter (nicht angefasst); mein Vite auf
+  127.0.0.1:5173 ist beendet.

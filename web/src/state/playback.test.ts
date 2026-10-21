@@ -64,4 +64,23 @@ describe('Wiedergabe im Store', () => {
     store.getState().play();
     expect(store.getState().t).toBe(0);
   });
+
+  it('Sprung zu einer Warnung pausiert, hebt kein Glied rot hervor und richtet die Kamera aus', async () => {
+    const store = createAppStore(createFakeApi());
+    await store.getState().openRun('run_demo', 'P01');
+    store.getState().selectCollision(collisionRanges(store.getState().playback!.trajectory)[0]!);
+    store.getState().play();
+    store.getState().inspectAt(50, [1, 2, 3]);
+    let s = store.getState();
+    expect(s.playing).toBe(false);
+    expect(s.t).toBe(50);
+    expect(s.highlightedLinks).toEqual([]);
+    expect(s.showObstacle).toBe(true);
+    expect(s.focus).toEqual({ p: [1, 2, 3], seq: 2 });
+    // Ohne Ziel bleibt die Kamera; die Zeit wird auf die Bahn geklemmt.
+    s.inspectAt(1e9, null);
+    s = store.getState();
+    expect(s.focus?.seq).toBe(2);
+    expect(s.t).toBe(s.playback!.trajectory.t_s[s.playback!.trajectory.t_s.length - 1]);
+  });
 });

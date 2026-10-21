@@ -65,6 +65,15 @@ describe('Theme-Kontrast', () => {
     expect(ratio(C.red[4], C.dark[7])).toBeGreaterThanOrEqual(AA);
   });
 
+  it('Grund des Wiedergabe-Docks: Text und „dimmed“ bleiben AA (hell Grau 0, dunkel Dunkel 8)', () => {
+    const vars = cssVariablesResolver(theme as never);
+    expect(vars.light['--app-dock-bg']).toBe('var(--mantine-color-gray-0)');
+    expect(vars.dark['--app-dock-bg']).toBe('var(--mantine-color-dark-8)');
+    expect(ratio(C.gray[7], C.gray[0])).toBeGreaterThanOrEqual(AA);
+    expect(ratio(mix(C.dark[1], C.dark[2], 0.5), C.dark[8])).toBeGreaterThanOrEqual(AA);
+    expect(ratio(C.dark[0], C.dark[8])).toBeGreaterThanOrEqual(AA);
+  });
+
   it('Variablen enthalten keine festen Farbwerte, nur Theme-Variablen', () => {
     const vars = cssVariablesResolver(theme as never);
     for (const v of [...Object.values(vars.light), ...Object.values(vars.dark)]) expect(v).not.toMatch(/#|rgb\(/);

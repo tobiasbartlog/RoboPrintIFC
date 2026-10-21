@@ -67,6 +67,11 @@ export function clock(seconds: number): string {
   return `${sign}${m}:${s < 10 ? '0' : ''}${fmt(s)}`;
 }
 
+/** Abstand mit echtem Minuszeichen („−3,5 mm“); null als „unbekannt“. */
+export function mm(d: number | null): string {
+  return d === null || Number.isNaN(d) ? 'unbekannt' : `${fmt(d).replace('-', '−')} mm`;
+}
+
 export function fmt(x: number, digits = 1): string {
   return x.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }

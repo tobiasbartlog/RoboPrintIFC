@@ -40,6 +40,11 @@ export interface PlaybackSlice {
   scrub: (t: number) => void;
   /** Klick auf einen Eintrag der Kollisionsliste: pausiert beim kritischsten Sample. */
   selectCollision: (c: CollisionRange) => void;
+  /**
+   * Sprung zu einer Stelle ohne Kollision (unter dem Sollabstand, unerreichbar): pausiert bei `t`, hebt kein Glied
+   * rot hervor (die Abstandsfarbe des Samples gilt) und richtet die Kamera auf `focus` aus, wenn bekannt.
+   */
+  inspectAt: (t: number, focus: [number, number, number] | null) => void;
 }
 
 interface Base {
@@ -134,6 +139,15 @@ export function createPlaybackSlice(set: SetFn, get: () => State, api: ApiPort):
         highlightedLinks: c.link === 'unbekannt' ? [] : [c.link],
         showObstacle: true,
         focus: c.focus ? { p: c.focus, seq: (s.focus?.seq ?? 0) + 1 } : s.focus,
+      }));
+    },
+    inspectAt: (t, focus) => {
+      set((s) => ({
+        playing: false,
+        t: Math.min(Math.max(t, 0), duration(s.playback?.trajectory ?? null)),
+        highlightedLinks: [],
+        showObstacle: true,
+        focus: focus ? { p: focus, seq: (s.focus?.seq ?? 0) + 1 } : s.focus,
       }));
     },
   };

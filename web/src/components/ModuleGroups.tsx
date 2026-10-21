@@ -20,14 +20,15 @@ const MARK: Record<ModuleCategory, { bg: string; fg: string; icon: ReactNode }> 
   nicht_machbar: { bg: 'var(--mantine-color-orange-8)', fg: 'var(--mantine-color-white)', icon: <XIcon size={12} /> },
 };
 
-function CategoryMark({ category, stale }: { category: ModuleCategory; stale: boolean }) {
+/** Runde Statusmarke eines Moduls (Haken, Warnung, Kreuz); veraltet grau. */
+export function CategoryMark({ category, stale, size = 22 }: { category: ModuleCategory; stale: boolean; size?: number }) {
   const m = MARK[category];
   return (
     <Box
       aria-hidden
       style={{
-        width: 22,
-        height: 22,
+        width: size,
+        height: size,
         borderRadius: '50%',
         display: 'grid',
         placeItems: 'center',

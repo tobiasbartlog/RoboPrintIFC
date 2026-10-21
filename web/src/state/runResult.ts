@@ -3,7 +3,7 @@
  * Problemhinweise in Nutzersprache und die Einstellungen des Laufs in einer Zeile. Kein Store, kein DOM.
  */
 import type { Cause, PartEntry, PatternCatalog, TrajectorySummary } from '../contracts';
-import { clock, fmt, linkLabel, obstacleLabel } from '../player/labels';
+import { clock, linkLabel, mm, obstacleLabel } from '../player/labels';
 import { countChanged, isChanged, PARAMS, type ParamValues } from './params';
 import { choiceLabel, DEFAULT_PATTERN, LAYER_ORDER_OPTIONS, paramsOf, type PatternChoice } from './patternChoice';
 import { paramChangeText } from './staleDiff';
@@ -62,7 +62,7 @@ export function countsText(counts: readonly { category: ModuleCategory; count: n
 
 /** Abstand mit echtem Minuszeichen („−3,5 mm“); null als „unbekannt“. */
 export function distanceText(d: number | null): string {
-  return d === null ? 'unbekannt' : `${fmt(d).replace('-', '−')} mm`;
+  return mm(d);
 }
 
 const pct = (v: number) => `${(v * 100).toLocaleString('de-DE', { maximumFractionDigits: v < 0.01 ? 1 : 0 })} %`;
