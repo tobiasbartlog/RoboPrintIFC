@@ -973,3 +973,17 @@ Siehe SPEC §10 (mit „A“ markiert) und §13.
   75,1 % (mit Warnungen) bzw. 75,7 % ohne Warnungen per Knopf. Das neue e2e lief lokal nicht: Auf Port 8765 läuft
   ein fremder API-Server alten Stands, den Playwright wiederverwendet. `scripts/verify.py` nicht gelaufen
   (lokal ohne Pinocchio nicht aussagekräftig); G6/G8 beim nächsten Cloud-verify.
+
+### 2026-10-21 14:25 Entwicklung: dev.ps1 räumt alten API-Server weg
+- Anlass: Tobias sah im Musterersteller weder „Wandberührung“ noch Füllgrad-Regler. Auf Port 8765 lief ein
+  `roboprint serve` von 10:18 (alter Stand, `/api/patterns/solve` → 404), im Hintergrund aus einer anderen
+  Claude-Sitzung gestartet, daher per Strg+C im eigenen Terminal nicht zu beenden. `dev.ps1` startete trotzdem:
+  Der neue Server scheiterte am Port (WinError 10048), Vite lief weiter und leitete `/api` an den alten Server.
+  Zwei verwaiste Vite-Server hielten zusätzlich 5173 (neuer Vite wich auf 5174 aus). Alle drei beendet.
+- `scripts/dev.ps1`: Hält ein `roboprint serve` den Port 8765, wird er vorher beendet (mit Meldung); hält ihn ein
+  anderes Programm, bricht das Skript mit PID und Befehlszeile ab. Vite startet erst, wenn der Server lauscht;
+  endet der Server vorher, bricht das Skript ab. Beendet wird per `taskkill /T`, weil die venv-`python.exe` unter
+  Windows ein Starter mit Kindprozess ist und `Stop-Process` nur den Starter traf (der Kind-Server hielt den Port).
+- Geprüft: simulierter Altserver (`-m roboprint serve`) → ersetzt, neuer Katalog mit `fill_params` und
+  `wall_contact`, `/api/patterns/solve` → 422; fremder `http.server` auf 8765 → Abbruch, Prozess unberührt (der
+  erste Entwurf traf ihn, weil der Repo-Pfad `RoboPrintIFC` auf `roboprint` passte; Muster jetzt `roboprint serve`).
