@@ -1466,3 +1466,16 @@ Alle mittleren Befunde und alle niedrigen aus dem Review der Pakete 1a–4 sind 
   - Ebenfalls offen: „Düse folgen“ und „Kamera zurücksetzen“.
   - Lokal laufen API (127.0.0.1:8765) und Vite ([::1]:5173) aus `scripts/dev.ps1` weiter, nicht angefasst. Mein
     Vite für die Sichtprüfung ist beendet.
+
+### 2026-10-26 Musterwerkstatt: Vorgabe ist ein Modul, nicht die ganze Wand
+
+Rückmeldung: Die Werkstatt schlug seit der Nachbesserung beim Öffnen die ganze Wand als Länge vor (z. B. 5 m). Das
+Muster gilt aber je Modul. Jetzt gilt wieder: erst zerlegen, dann schlägt die Werkstatt ein Modul vor.
+
+- `moduleOutline(run, partId)` in `state/patterns.ts`: das gewählte Modul (über den Repräsentanten seiner Gruppe),
+  sonst das der größten Gruppe gleicher Geometrie. Ohne Lauf keine Vorgabe; die Maße bleiben dann beim Standard.
+- `App.tsx` ruft es beim Öffnen der Werkstatt und nach jedem neuen Lauf auf. Es wirkt nur, solange niemand selbst
+  Maße eingegeben hat (`outlineAuto`, unverändert). Wände stehen weiter zur Wahl unter „Vorgabe“.
+- Tests: Unit-Test für `moduleOutline`; `PatternRun.test.tsx` prüft „vor dem Zerlegen frei, danach Modul P01“.
+- Prüfung lokal: web lint, typecheck, vitest (43 Dateien, 335 Tests) grün. e2e nicht gelaufen (kein dev-API-Server
+  gestartet); kein e2e-Test prüft die Vorgabe, Screenshots der Werkstatt mit gewählter Wand können abweichen.

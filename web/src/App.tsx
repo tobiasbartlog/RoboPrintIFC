@@ -27,7 +27,7 @@ import { createFakePatternApi } from './state/fakePatternApi';
 import type { PatternApi } from './state/patternApi';
 import { PatternStoreProvider, usePatternStoreApi } from './state/patternContext';
 import { createPatternStore, type PatternStore } from './state/patternStore';
-import { wallOutline } from './state/patterns';
+import { moduleOutline } from './state/patterns';
 import type { StepId } from './state/stepper';
 import { createAppStore, type AppStore } from './state/store';
 import { StoreProvider, useAppStore, useAppStoreApi } from './state/storeContext';
@@ -160,14 +160,16 @@ function Shell({ initialView }: { initialView: View }) {
   const setStep = useAppStore((s) => s.setStep);
   const store = useAppStoreApi();
   const patternStore = usePatternStoreApi();
+  const runId = useAppStore((s) => s.run?.runId ?? null);
   useEffect(() => {
     if (view !== 'pattern') return;
-    // Maße „aus Wand übernehmen“: die im Ablauf gewählte Wand, solange niemand selbst Maße eingegeben hat.
-    const { project, wallId } = store.getState();
-    const wall = project?.walls.find((w) => w.wall_id === wallId && w.eligible);
-    if (wall) patternStore.getState().suggestOutline(wallOutline(wall));
+    // Maße aus dem zerlegten Lauf: ein Modul, solange niemand selbst Maße eingegeben hat. Die ganze Wand ist keine
+    // Vorgabe; sie steht nur zur Wahl in der Werkstatt.
+    const { run, partId } = store.getState();
+    const outline = moduleOutline(run, partId);
+    if (outline) patternStore.getState().suggestOutline(outline);
     if (patternStore.getState().catalog === null) void patternStore.getState().loadCatalog();
-  }, [view, store, patternStore]);
+  }, [view, runId, store, patternStore]);
   const openStep = useCallback(
     (step: StepId) => {
       setView('flow');

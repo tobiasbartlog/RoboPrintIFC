@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternParamSpec } from '../contracts';
-import { buildRequest, contactStyle, effectiveValue, inRange, length, num, outlineOfBox, segmentStyle, seconds, spacingSummary, svgFileName } from './patterns';
+import { buildRequest, contactStyle, effectiveValue, inRange, length, moduleOutline, num, outlineOfBox, segmentStyle, seconds, spacingSummary, svgFileName } from './patterns';
 
 const spec: PatternParamSpec = { name: 'a', label: 'A', default: 5, unit: 'mm', minimum: 1, maximum: 9, step: 1, kind: 'float', choices: [], help: '' };
 
@@ -20,6 +20,21 @@ describe('patterns (Darstellungshilfen)', () => {
     expect(length(3310)).toBe('3,31 m');
     expect(seconds(33.14)).toBe('33,1 s');
     expect(seconds(125)).toBe('2 min 05 s');
+  });
+
+  it('schlägt ein Modul des Laufs vor, nie die ganze Wand', () => {
+    const box = (l: number, d: number) => ({ bbox_P: { min: [0, 0, 0], max: [l, d, 400] } });
+    const run = {
+      summary: { parts: [{ part_id: 'A0' }, { part_id: 'B0' }, { part_id: 'B1', same_as: 'B0' }, { part_id: 'B2', same_as: 'B0' }] },
+      parts: { A0: box(450, 300), B0: box(980.4, 300), B1: box(980.4, 300), B2: box(980.4, 300) },
+    };
+    expect(moduleOutline(null, null)).toBeNull();
+    // ohne Auswahl: größte Gruppe gleicher Geometrie
+    expect(moduleOutline(run, null)).toEqual({ length_mm: 980, thickness_mm: 300, source: 'module:B0' });
+    // gewähltes Modul, eine Kopie über ihren Repräsentanten
+    expect(moduleOutline(run, 'A0')).toEqual({ length_mm: 450, thickness_mm: 300, source: 'module:A0' });
+    expect(moduleOutline(run, 'B2')?.source).toBe('module:B0');
+    expect(moduleOutline(run, 'X9')?.source).toBe('module:B0');
   });
 
   it('fasst Fugenabstände zusammen', () => {

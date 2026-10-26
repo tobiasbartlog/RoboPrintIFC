@@ -12,6 +12,7 @@ import type {
   PatternSegmentKind,
   PatternSolveRequest,
 } from '../contracts';
+import { groupOf, groupParts, type PartGroup, type PartRef } from './partGroups';
 
 export type PatternValue = boolean | number | string | number[] | null;
 export type PatternValues = Record<string, PatternValue>;
@@ -164,6 +165,25 @@ export function svgFileName(pattern: string, outline: OutlineState): string {
 /** Querschnitt (Länge × Dicke) eines Moduls aus seiner Bounding-Box im Frame P. */
 export function outlineOfBox(min: readonly number[], max: readonly number[]): { length_mm: number; thickness_mm: number } {
   return { length_mm: Math.round((max[0] ?? 0) - (min[0] ?? 0)), thickness_mm: Math.round((max[1] ?? 0) - (min[1] ?? 0)) };
+}
+
+/**
+ * Vorgabe beim Öffnen der Werkstatt: ein Modul des Laufs, denn das Muster gilt je Modul, nicht für die ganze Wand.
+ * Das gewählte Modul, sonst das der größten Gruppe gleicher Geometrie (bei Gleichstand die erste in Laufreihenfolge),
+ * jeweils über den Repräsentanten seiner Gruppe.
+ * Ohne Lauf (noch nicht zerlegt) gibt es keine Vorgabe.
+ */
+export function moduleOutline(
+  run: { summary: { parts: readonly PartRef[] }; parts: Record<string, { bbox_P: { min: readonly number[]; max: readonly number[] } }> } | null,
+  partId: string | null,
+): OutlineState | null {
+  if (!run) return null;
+  const groups = groupParts(run.summary.parts);
+  const largest = groups.reduce<PartGroup | null>((best, g) => (best && best.members.length >= g.members.length ? best : g), null);
+  // Kopien haben die Geometrie ihres Repräsentanten.
+  const id = (groupOf(groups, partId) ?? largest)?.rep.part_id ?? null;
+  const box = id ? run.parts[id]?.bbox_P : undefined;
+  return box && id ? { ...outlineOfBox(box.min, box.max), source: `module:${id}` } : null;
 }
 
 /** Anzeigename für `PatternParamSpec`-Werte (Auswahl: Rohwert → deutscher Text, soweit bekannt). */
